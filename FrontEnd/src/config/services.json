@@ -1,0 +1,8 @@
+[
+  {
+    "key": "trm-transactions",
+    "title": "TRM Transactions (NIIF)",
+    "binding": "ZFS_SB_TRMPOSVAL26E_O4_API",
+    "path": "/sap/opu/odata4/sap/zfs_sb_trmposval26e_o4_api/srvd_a2x/sap/zfs_sd_trmposval26e/0001/"
+  }
+]
