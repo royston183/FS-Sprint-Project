@@ -1,5 +1,18 @@
 import type { DashboardServer } from '@core/server/dashboard-types';
 import type { AnyModuleDef, ModuleSeed, ODataContract } from './types';
+import { MODULES } from './registry';
+import { contract as mo001Contract } from './mo001/contract';
+import { mo001Seed } from './mo001/seed';
+import { contract as mo002Contract } from './mo002/contract';
+import { mo002Seed } from './mo002/seed';
+import { contract as mo003Contract } from './mo003/contract';
+import { mo003Seed } from './mo003/seed';
+import { contract as mo004Contract } from './mo004/contract';
+import { mo004Seed } from './mo004/seed';
+import { contract as mo005Contract } from './mo005/contract';
+import { mo005Seed } from './mo005/seed';
+import { contract as mo006Contract } from './mo006/contract';
+import { mo006Seed } from './mo006/seed';
 
 /** Where a module's data lives: inside SAP (`sap`, through its OData service) or the application's own data (`app`). */
 export type DataSource = 'sap' | 'app';
@@ -35,5 +48,12 @@ export function sourceOf(entry: ModuleData): DataSource | undefined {
 }
 
 /** The data parts of each module: its source, its OData contract and its sample data. */
+// The Mid Office screens run on sample data (no `source`) until their OData service exists (APPLICATION.md Open question 2).
 export const SERVER_MODULES: Record<string, ModuleData> = {
+  mo001: { def: MODULES.mo001, contract: mo001Contract, seed: mo001Seed },
+  mo002: { def: MODULES.mo002, contract: mo002Contract, seed: mo002Seed },
+  mo003: { def: MODULES.mo003, contract: mo003Contract, seed: mo003Seed },
+  mo004: { def: MODULES.mo004, contract: mo004Contract, seed: mo004Seed },
+  mo005: { def: MODULES.mo005, contract: mo005Contract, seed: mo005Seed },
+  mo006: { def: MODULES.mo006, contract: mo006Contract, seed: mo006Seed }
 };

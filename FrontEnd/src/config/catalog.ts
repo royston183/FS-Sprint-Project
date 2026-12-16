@@ -41,6 +41,19 @@ export interface AppEntry extends CatalogNode { href: string }
 export const pages: CatalogPage[] = [
   { id: 'overview', title: 'Overview', short: 'Overview', icon: 'overview', type: 'overview', code: 'FOUNDATION', description: 'Your SAP workspace, at a glance.' },
   {
+    id: 'mid-office', title: 'Mid Office', short: 'Mid Office', icon: 'workflow', type: 'folder', code: 'MID OFFICE',
+    description: 'Send hedge requests to 360T, confirm forward deals and terminations, monitor MT300s, and settle and approve forwards.',
+    children: [
+      { id: 'how-it-works', title: 'How Mid Office Works', type: 'application', icon: 'documents', page: 'mid-office-flow', description: 'The forward deal from hedge request to settlement: each step, its screen and the statuses it sets.' },
+      { id: 'send-request-360t', title: 'Send Request to 360T', type: 'application', icon: 'integrations', module: 'mo001', description: 'Send confirmed hedge requests to 360T for pricing.' },
+      { id: 'forward-deal-confirmation', title: 'Forward Deal Confirmation', type: 'application', icon: 'verified', module: 'mo002', description: "Generate the MT300, compare the bank's reply and confirm the forward deal." },
+      { id: 'termination-confirmation', title: 'Termination Confirmation', type: 'application', icon: 'approvals', module: 'mo003', description: 'Confirm or reject deals terminated by Back Office.' },
+      { id: 'mo-monitor', title: 'MO Monitor', type: 'application', icon: 'reports', module: 'mo004', description: 'Track every forward deal, its MT300 messages and the SAP-against-bank comparison.' },
+      { id: 'forward-settlement', title: 'Forward Settlement', type: 'application', icon: 'cashflow', module: 'mo005', description: 'Settle forwards early, cash-settle them or roll them over.' },
+      { id: 'forward-settlement-confirmation', title: 'Forward Settlement Confirmation', type: 'application', icon: 'payments', module: 'mo006', description: 'Approve or reject forward settlements and their linked deals.' }
+    ]
+  },
+  {
     id: 'settings', title: 'Settings', short: 'Settings', icon: 'settings', type: 'folder', code: 'WORKSPACE',
     description: 'Manage your SAP connection, service mappings and appearance.',
     children: [
