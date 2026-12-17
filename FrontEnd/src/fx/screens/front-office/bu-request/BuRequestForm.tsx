@@ -108,7 +108,7 @@ function RequestEditor({ lookups, request }: { lookups: BuLookups; request?: BuR
             <dt>Request ID</dt><dd><span className="fx-id">{done.id}</span></dd>
             <dt>Status</dt><dd>Request Created (01), waiting for the approver</dd>
             {done.documentsMessage && <><dt>Documents</dt><dd>{done.documentsMessage}</dd></>}
-            <dt>E-mail</dt><dd>{done.mailMessage}</dd>
+            {done.mailMessage && <><dt>E-mail</dt><dd>{done.mailMessage}</dd></>}
           </dl>
           <div className="fx-actions">
             <button className="button secondary" onClick={() => router.push(BU_ROUTE)}><ArrowLeft size={16} />Back to requests</button>
@@ -137,7 +137,7 @@ function RequestEditor({ lookups, request }: { lookups: BuLookups; request?: BuR
       </div>
 
       {lookups.source === 'mock' && <p className="fx-mock-note" role="note"><b>Mock data.</b> Submit stores the request in this browser session only; no request number is drawn in SAP, no document is stored and no e-mail is sent.</p>}
-      {lookups.source === 'sap' && <p className="fx-mock-note" role="note"><b>Live SAP data (read only).</b> This request is read from SAP. Submitting is switched on after the screens are approved; nothing is sent to SAP now.</p>}
+      {lookups.source === 'sap' && <p className="fx-mock-note" role="note"><b>Live SAP data.</b> Submitting sends the request to SAP, which checks it, gives it its number and notifies the approver. It shows as created only when SAP confirms it. Documents are checked here but not yet sent to SAP.</p>}
       {request?.status === '03' && request.remark && <p className="fx-remark" role="note"><b>Correction remark:</b> {request.remark}</p>}
       {message && <p className="fx-form-error" role="alert">{message}</p>}
 

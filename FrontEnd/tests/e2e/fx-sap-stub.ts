@@ -19,7 +19,7 @@ export const HEDGE_ROWS = [
     Zdcrdat: day('2026-12-10'), Ztcrtim: time('09:42:10'), Zremark: 'Please check the Value Date against the exposure.', Zupuser: 'ALLOR', Zdupdat: day('2026-12-11'), Ztuptim: time('11:05:31')
   }),
   hedge('0000000002', '02', {
-    Zbu: 'STE-DPS', Zbukrs: '9600', ZbookingDate: day('2026-12-08'), ZvalueDate: day('2027-01-08'), Zamount: '1000000.00', Zcurrency1: 'EUR', Zcurrency2: 'USD', ZbuySell: 'SELL',
+    Zflag: true, Zbu: 'STE-DPS', Zbukrs: '9600', ZbookingDate: day('2026-12-08'), ZvalueDate: day('2027-01-08'), Zamount: '1000000.00', Zcurrency1: 'EUR', Zcurrency2: 'USD', ZbuySell: 'SELL',
     Zdcrdat: day('2026-12-08'), Ztcrtim: time('14:20:03')
   }),
   hedge('0000000001', '01', {
@@ -38,20 +38,89 @@ export const BU_REQUEST_METADATA = `<?xml version="1.0" encoding="utf-8"?>
 <FunctionImport Name="SendTo360t" ReturnType="ZFS_ST_BU_REQ_SRV.HEDGE" m:HttpMethod="POST"><Parameter Name="HedgeId" Type="Edm.String" Mode="In" MaxLength="10"/></FunctionImport>
 </EntityContainer></Schema></edmx:DataServices></edmx:Edmx>`;
 
+// Stand-ins for ZFS_ST_SRV (entity set ZFS_ST_360TSet, every status) and ZFS_ST_NEW_SRV (ZFS_BANKSet) of the Reporting screens.
+// Value dates are relative to the local day so the "past" and "within 30 days" counts never go stale.
+const localDay = (offset: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+function request(id: string, status: string, deal: string, fields: Record<string, unknown>) {
+  return {
+    ZhedgeId: id, Zstatus: status, Zrfha: deal, Zbukrs: '9990', ZbuySell: 'BUY', ZspotRate: '1.3400', ZswapRate: '0.0100', ZfwdRate: '1.3500',
+    Zbp: '', ZbpName: '', Zremark: '', Zcruser: 'FS_DEV', Zdcrdat: day('2026-12-01'), Ztcrtim: time('09:00:00'), Zupuser: '', Zdupdat: null, Ztuptim: 'PT00H00M00S',
+    ZbookingDate: day('2026-12-01'), ...fields
+  };
+}
+
+/** Three open forwards (status 10, 07 and 09), a terminated one, a request waiting at 360T and one without a deal: only the first three are open. */
+export const FORWARD_ROWS = [
+  request('1000000001', '10', '40000001', { Zbu: 'STE-CA', Zamount: '2000000', Zcurrency1: 'USD', Zcurrency2: 'SGD', ZvalueDate: day(localDay(10)), Zbp: '400000000', Zdcrdat: day('2026-12-05') }),
+  request('1000000002', '07', '40000002', { Zbu: 'STE-DPS', Zbukrs: '9600', ZbuySell: 'SELL', Zamount: '500000', Zcurrency1: 'USD', Zcurrency2: 'INR', ZvalueDate: day(localDay(-5)), Zbp: '400000003', Zdcrdat: day('2026-12-04') }),
+  request('1000000003', '09', '40000003', { Zbu: 'STE-MAR', Zamount: '90000000', Zcurrency1: 'JPY', Zcurrency2: 'USD', ZvalueDate: day(localDay(400)), Zbp: '400000002', Zdcrdat: day('2026-12-03') }),
+  request('1000000004', '14', '40000004', { Zbu: 'STE-CA', Zamount: '700000', Zcurrency1: 'USD', Zcurrency2: 'SGD', ZvalueDate: day(localDay(20)), Zbp: '400000000', Zdcrdat: day('2026-12-02') }),
+  request('1000000005', '05', '', { Zbu: 'STE-USS', Zamount: '300000', Zcurrency1: 'USD', Zcurrency2: 'INR', ZvalueDate: day(localDay(30)), Zdcrdat: day('2026-12-02') }),
+  request('1000000006', '02', '', { Zbu: 'STE-LAND', Zamount: '100000', Zcurrency1: 'USD', Zcurrency2: 'AUD', ZvalueDate: day(localDay(40)), Zdcrdat: day('2026-12-01') }),
+  // Open hedge requests (RP002) are the ones without a deal in status 01, 02, 05 or 06; status 03 is Rejected and not open.
+  request('1000000007', '01', '', { Zbu: 'STE-CA', Zamount: '250000', Zcurrency1: 'EUR', Zcurrency2: 'USD', ZbuySell: 'SELL', ZvalueDate: day(localDay(15)), Zdcrdat: day('2026-12-06') }),
+  request('1000000008', '03', '', { Zbu: 'STE-DPS', Zamount: '80000', Zcurrency1: 'USD', Zcurrency2: 'INR', ZvalueDate: day(localDay(25)), Zdcrdat: day('2026-12-06') })
+];
+
+export const BANK_ROWS = [
+  { Zbp: '400000000', ZbpName: 'HSBC', ZbpText: 'HSBC' },
+  { Zbp: '400000002', ZbpName: 'Citi Bank', ZbpText: 'CITI BANK' },
+  { Zbp: '400000003', ZbpName: 'MUFG Bank Ltd', ZbpText: 'MUFG' }
+];
+
+/**
+ * Answers the bank service of the Reporting screens (ZFS_ST_NEW_SRV). Their forward rows come from ZFS_ST_SRV, which
+ * stubMidOfficeService answers, with FORWARD_ROWS on a /reporting page. Registered after the relay stub, so it wins for this path.
+ */
+export async function stubForwardServices(page: Page): Promise<void> {
+  await page.route(`${RELAY_ORIGIN}/sap/opu/odata/sap/ZFS_ST_NEW_SRV/**`, route =>
+    route.request().method() === 'OPTIONS'
+      ? route.fulfill({ status: 204, headers: cors })
+      : route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ d: { results: BANK_ROWS } }) }));
+}
+
 /**
  * Answers the V2 service on the relay origin from HEDGE_ROWS, and its $metadata. Registered after the relay stub, so it
- * wins for this path. Reads only: a POST (such as SendTo360t) is refused, so no test can send a hedge.
+ * wins for this path. Reads, and the BU Request create (POST) and resubmit (PUT); the SendTo360t function import is
+ * refused, so no test can send a hedge.
  */
 export async function stubBuRequestService(page: Page): Promise<void> {
+  const rows: Record<string, unknown>[] = [...HEDGE_ROWS];
+  const json = { ...cors, 'content-type': 'application/json' };
+  const message = (text: string, severity = 'success') => JSON.stringify({ code: 'ZFS_TRM_MSG/000', message: text, severity, target: '', details: [] });
   await page.route(`${RELAY_ORIGIN}/sap/opu/odata/sap/ZFS_ST_BU_REQ_SRV/**`, async route => {
     const call = route.request();
     if (call.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    if (call.method() !== 'GET') return route.fulfill({ status: 405, headers: cors, body: 'The test stand-in of ZFS_ST_BU_REQ_SRV only reads.' });
     const url = new URL(call.url());
-    if (url.pathname.endsWith('/$metadata')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/xml' }, body: BU_REQUEST_METADATA });
+    if (call.method() === 'GET' && url.pathname.endsWith('/$metadata')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/xml' }, body: BU_REQUEST_METADATA });
+    if (url.pathname.includes('SendTo360t')) return route.fulfill({ status: 405, headers: cors, body: 'The test stand-in of ZFS_ST_BU_REQ_SRV does not send a hedge to 360T.' });
+    // The stand-in of SAP's own handler: a CSRF fetch, then POST (create) and PUT (resubmit) with the message in sap-message.
+    if (call.method() === 'POST' || call.method() === 'PUT') {
+      const body = JSON.parse(call.postData() ?? '{}') as Record<string, unknown>;
+      if (body.Zrfha === 'REJECT') {
+        const error = { error: { code: 'ZFS_TRM_MSG/000', message: { lang: 'en', value: 'Booking Date cannot be in the past.' }, innererror: { errordetails: [{ code: 'ZFS_TRM_MSG/000', message: 'Booking Date cannot be in the past.', severity: 'error', target: 'ZbookingDate' }] } } };
+        return route.fulfill({ status: 400, headers: json, body: JSON.stringify(error) });
+      }
+      if (call.method() === 'POST') {
+        const id = String(rows.length + 1).padStart(10, '0');
+        const row = hedge(id, '01', { ...body, Zdcrdat: day('2026-12-17'), Ztcrtim: time('10:00:00'), ZbookingDate: day(String(body.ZbookingDate).slice(0, 10)), ZvalueDate: day(String(body.ZvalueDate).slice(0, 10)) });
+        rows.unshift(row);
+        return route.fulfill({ status: 201, headers: { ...json, 'sap-message': message(`BU Request ${id} created with status 01.`) }, body: JSON.stringify({ d: row }) });
+      }
+      const id = /'([^']*)'/.exec(url.pathname)?.[1] ?? '';
+      const row = rows.find(r => r.ZhedgeId === id);
+      if (row) Object.assign(row, body, { Zstatus: '01', ZbookingDate: day(String(body.ZbookingDate).slice(0, 10)), ZvalueDate: day(String(body.ZvalueDate).slice(0, 10)) });
+      return route.fulfill({ status: 204, headers: { ...cors, 'sap-message': message(`BU Request ${id} corrected and resubmitted; status 01.`) } });
+    }
+    if (call.method() !== 'GET') return route.fulfill({ status: 405, headers: cors, body: 'The test stand-in of ZFS_ST_BU_REQ_SRV only reads, creates and resubmits.' });
     const key = /ZhedgeId eq '([^']*)'/.exec(url.searchParams.get('$filter') ?? '')?.[1];
-    const results = key === undefined ? HEDGE_ROWS : HEDGE_ROWS.filter(r => r.ZhedgeId === key);
-    return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ d: { results } }) });
+    const results = key === undefined ? rows : rows.filter(r => r.ZhedgeId === key);
+    return route.fulfill({ status: 200, headers: { ...json, 'x-csrf-token': 'stub-token' }, body: JSON.stringify({ d: { results } }) });
   });
 }
 
@@ -85,8 +154,9 @@ export const MID_OFFICE_METADATA = `<?xml version="1.0" encoding="utf-8"?>
 </EntityContainer></Schema></edmx:DataServices></edmx:Edmx>`;
 
 /**
- * Answers ZFS_ST_SRV on the relay origin from MO_HEDGE_ROWS, and its $metadata. Reads only: a POST (such as MarkAsSent)
- * is refused, so no test can change a hedge's status or confirm a deal.
+ * Answers ZFS_ST_SRV on the relay origin, and its $metadata: MO_HEDGE_ROWS for the Mid Office screens, FORWARD_ROWS for
+ * the Reporting screens (both read the same service; the rows follow the page that asks). Reads only: a POST (such as
+ * MarkAsSent) is refused, so no test can change a hedge's status or confirm a deal.
  */
 export async function stubMidOfficeService(page: Page): Promise<void> {
   await page.route(`${RELAY_ORIGIN}/sap/opu/odata/sap/ZFS_ST_SRV/**`, async route => {
@@ -94,6 +164,7 @@ export async function stubMidOfficeService(page: Page): Promise<void> {
     if (call.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (call.method() !== 'GET') return route.fulfill({ status: 405, headers: cors, body: 'The test stand-in of ZFS_ST_SRV only reads.' });
     if (new URL(call.url()).pathname.endsWith('/$metadata')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/xml' }, body: MID_OFFICE_METADATA });
-    return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ d: { results: MO_HEDGE_ROWS } }) });
+    const results = new URL(page.url()).pathname.startsWith('/reporting') ? FORWARD_ROWS : MO_HEDGE_ROWS;
+    return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ d: { results } }) });
   });
 }

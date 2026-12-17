@@ -80,6 +80,8 @@
 .fx-toolbar{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:12px 14px}
 .fx-toolbar .field{margin:0;min-width:140px}
 .fx-toolbar .fx-search{flex:1 1 240px}
+.fx-totals{margin:0;padding:0 14px 10px;font-size:12px;color:var(--ink-2)}
+.fx-totals b{color:var(--ink)}
 .fx-table-wrap{overflow-x:auto}
 .fx-table{width:100%;border-collapse:collapse;font-size:12.5px}
 .fx-table th{padding:9px 12px;text-align:left;font-size:11px;font-weight:650;color:var(--ink-2);white-space:nowrap;border-bottom:1px solid var(--line, rgba(100,120,150,.25));background:var(--bg)}
@@ -112,6 +114,22 @@
 .fx-ids{font-weight:600;overflow-wrap:anywhere}
 .fx-subhead{margin:16px 0 8px;font-size:13px}
 .fx-form-actions{justify-content:flex-end}
+
+/* Dashboard (Forward Dashboard): bar panels and the key date. */
+.fx-keydate{margin-left:auto;align-self:center;color:var(--ink-2);font-size:12px}
+.fx-keydate b{color:var(--ink)}
+.fx-dash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:var(--space-4, 16px);margin-bottom:var(--space-4, 16px)}
+.fx-dash-panel{display:flex;flex-direction:column;gap:10px;padding:14px 16px}
+.fx-dash-panel h2,.fx-panel-head h2{margin:0;font-size:14px}
+.fx-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px}
+.fx-bars{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.fx-bar-row{display:grid;grid-template-columns:minmax(110px,150px) 1fr auto;column-gap:10px;row-gap:2px;align-items:center}
+.fx-bar-label{font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.fx-bar-track{height:10px;border-radius:999px;background:var(--bg);overflow:hidden}
+.fx-bar-fill{display:block;height:100%;min-width:3px;border-radius:999px;background:var(--fx-soft-ink)}
+.fx-bar-row[data-tone="red"] .fx-bar-fill{background:#d64045}
+.fx-bar-count{min-width:24px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.fx-bar-amounts{grid-column:2 / 4;color:var(--ink-2);font-size:11px}
 .fx-result{display:flex;flex-direction:column;gap:14px;max-width:760px;padding:18px}
 .fx-result h2{margin:0;font-size:16px}
 .fx-result dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}

@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sapDate, sapTime, toRequest, WRITE_NOT_ON } from '@/fx/sap/bu-request-sap';
-import { sapBuRequestService, sapDealApproverService } from '@/fx/sap/sap-services';
-import type { BuRequestInput } from '@/fx/hedge/types';
-
-const input: BuRequestInput = {
-  bu: 'STE-CA', bukrs: '9990', bookingDate: '2026-12-10', valueDate: '2027-03-10',
-  amount: '2,500,000.00', currency1: 'USD', currency2: 'SGD', buySell: 'BUY', rfha: ''
-};
+import { sapDealApproverService } from '@/fx/sap/sap-services';
 
 describe('SAP values of the BU request service (ZFS_ST_BU_REQ_SRV)', () => {
   it('reads an Edm.DateTime as the calendar day SAP means (midnight UTC)', () => {
@@ -35,20 +29,20 @@ describe('SAP values of the BU request service (ZFS_ST_BU_REQ_SRV)', () => {
     });
   });
 
+  it("reads SAP's flag so the BU Request Confirmation can list the requests that are not flagged", () => {
+    expect(toRequest({ ZhedgeId: '1', Zstatus: '01', Zflag: false }).flag).toBe(false);
+    expect(toRequest({ ZhedgeId: '1', Zstatus: '01', Zflag: true }).flag).toBe(true);
+    expect(toRequest({ ZhedgeId: '1', Zstatus: '01', Zflag: 'X' }).flag).toBe(true);
+    expect(toRequest({ ZhedgeId: '1', Zstatus: '01' }).flag).toBe(false);
+  });
+
   it('shows a status SAP does not list as waiting for approval', () => {
     expect(toRequest({ ZhedgeId: '1', Zstatus: '' }).status).toBe('01');
     expect(toRequest({ ZhedgeId: '1', Zstatus: '02' }).statusText).toBe('Request Confirmed');
   });
 });
 
-describe('writes stay off until the SAP write is approved', () => {
-  it('refuses a new request and a resubmission, sending nothing', async () => {
-    const created = await sapBuRequestService.submit(input, [], 'FS_DEV');
-    expect(created).toMatchObject({ ok: false, message: WRITE_NOT_ON });
-    const resubmitted = await sapBuRequestService.resubmit('0000000003', input, [], 'FS_DEV');
-    expect(resubmitted).toMatchObject({ ok: false, message: WRITE_NOT_ON });
-  });
-
+describe('the Deal Approver decision stays off until its SAP write is built', () => {
   it("refuses a decision, after SAP's own checks of the action and the selection", async () => {
     const refused = await sapDealApproverService.decide('APPROVE', ['0000000001'], 'ok', 'FS_DEV');
     expect(refused).toMatchObject({ kind: 'error', message: WRITE_NOT_ON, changed: [], skipped: [] });
