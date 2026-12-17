@@ -1,6 +1,6 @@
-import { PlaceholderScreen } from '@/fx/layout/PlaceholderScreen';
+import { MissingSource } from '../shared/MissingSource';
 
-/** MO005 Forward Settlement: build its functionality here; nothing else needs to change. */
+/** MO005 Forward Settlement: ZFS_ST_M031 reads a source with no OData read service yet, so the screen names what is missing. */
 export default function ForwardSettlement() {
-  return <PlaceholderScreen screenId="MO005" />;
+  return <MissingSource screen="MO005" title="Forward Settlement" intro="Prepare the settlement of forward deals on their due date: early delivery, premature cash settlement and rollover." />;
 }
