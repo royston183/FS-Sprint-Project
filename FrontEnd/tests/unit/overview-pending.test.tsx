@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applications, pages } from '@/config/catalog';
 import { Overview } from '@/components/shell/Overview';
 import { WorkspaceProvider } from '@/components/shell/WorkspaceProvider';
+import { MODULES } from '@/modules/registry';
 import { NavProvider } from '@/lib/client/nav';
 import type { WorkspaceInfo } from '@/lib/workspace-types';
 import { miniDom, type MiniDom } from '../support/mini-dom';
@@ -22,8 +23,11 @@ const settle = () => act(async () => { await Promise.resolve(); await Promise.re
 let dom: MiniDom | null = null;
 const mount = async (node: React.ReactNode) => { dom?.unmount(); dom = miniDom('/'); dom.render(tree(node)); await settle(); return dom; };
 const home = pages.find(p => p.type === 'overview')!;
+// FX Structure's Home is its own page (src/fx/pages/Home.tsx, tested in fx-home.test.tsx) and has no dashboard module, so these
+// tests of the template's Overview give the catalogue's home a registered dashboard for the "has a dashboard" cases.
 const savedModule = home.module;
-beforeEach(() => { home.module = savedModule; });
+const dashboardId = Object.entries(MODULES).find(([, m]) => m.kind === 'dashboard')![0];
+beforeEach(() => { home.module = dashboardId; });
 afterEach(() => { dom?.unmount(); dom = null; home.module = savedModule; });
 
 describe('Overview (Tile theme)', () => {

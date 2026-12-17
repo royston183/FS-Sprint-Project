@@ -1,22 +1,20 @@
 // The FrontEnd's pages: /login and the catalogue (every other path), behind a live session.
 import { useEffect, useState } from 'react';
-import { CatalogView } from '@/components/shell/CatalogView';
 import { LoginView } from '@/components/login/LoginView';
 import { newCaptcha } from '@/components/login/captcha-code';
 import { NormalLoginView } from '@/components/normal/NormalLoginView';
-import { NormalShell } from '@/components/normal/NormalShell';
 import { WorkspaceProvider } from '@/components/shell/WorkspaceProvider';
-import { WorkspaceShell } from '@/components/shell/WorkspaceShell';
 import { Notice } from '@/components/ui/Notice';
 import { APP } from '@/config/app.config';
 import { resolveTrail } from '@/config/catalog';
+import { FxContent } from '@/fx/layout/FxContent';
+import { FxShell } from '@/fx/layout/FxShell';
 import { NavProvider, useNavVersion, usePathname, useRouter } from '@/lib/client/nav';
 import { workspaceInfo } from '@/lib/client/workspace';
 import { APP_THEME } from '@/runtime';
 import type { WorkspaceInfo } from '@/lib/workspace-types';
 
-// APP_THEME picks the frame around the pages; both show the same pages.
-const Shell = APP_THEME === 'normal' ? NormalShell : WorkspaceShell;
+// FX Structure draws its own frame (office sidebar, profile menu) around the pages; only the sign-in page follows APP_THEME.
 const Login = APP_THEME === 'normal' ? NormalLoginView : LoginView;
 const segments = (pathname: string) => pathname.split('/').filter(Boolean).map(decodeURIComponent);
 
@@ -73,10 +71,9 @@ function WorkspacePage({ pathname }: { pathname: string }) {
   return (
     // A new provider after every refresh, so it starts from the workspace just read.
     <WorkspaceProvider key={version} initial={info}>
-      <Shell>
-        {/* Keyed by path so the page search starts empty on every page. */}
-        <CatalogView key={path.join('/')} path={path} />
-      </Shell>
+      <FxShell>
+        <FxContent path={path} />
+      </FxShell>
     </WorkspaceProvider>
   );
 }

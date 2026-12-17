@@ -88,7 +88,7 @@ describe('NormalLoginView', () => {
   });
 
   it('a wrong captcha is refused before the password is checked and shows a new one', () => {
-    submit('demo', 'demo', 'XXXXX');
+    submit('Mid Office User', 'demo', 'XXXXX');
     expect(notice()).toBe('That captcha code does not match. Please try the new code.');
     expect(signedInUser()).toBeNull();
     expect(h.router.replace).not.toHaveBeenCalled();
@@ -97,14 +97,14 @@ describe('NormalLoginView', () => {
 
   it('a wrong password shows the error text and does not sign in', () => {
     expect(notice()).toBeNull();
-    submit('demo', 'wrong', 'abcde');
-    expect(notice()).toBe('Incorrect user name or password.');
+    submit('Mid Office User', 'wrong', 'abcde');
+    expect(notice()).toBe('Incorrect password for the selected user.');
     expect(signedInUser()).toBeNull();
     expect(find(password).props.value).toBe('');
   });
 
   it('the right user, password and captcha sign in and open the start page', () => {
-    submit('DEMO', 'demo', 'abcde');
+    submit('Mid Office User', 'demo', 'abcde');
     expect(notice()).toBeNull();
     expect(signedInUser()).toBe('demo');
     expect(h.router.replace).toHaveBeenCalledWith('/');

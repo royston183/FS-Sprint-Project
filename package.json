@@ -9,11 +9,9 @@
   "scripts": {
     "install:all": "node scripts/install.mjs",
     "dev": "node scripts/dev.mjs",
-    "build-db": "npm --prefix BackEnd run build-db",
-    "gen-schema": "npm --prefix BackEnd run gen-schema --",
     "deploy": "node scripts/deploy/index.mjs .",
     "test:deploy": "node --test scripts/deploy/*.test.mjs",
-    "verify": "npm run test:deploy && npm run gen-schema -- --check && npm --prefix BackEnd run verify && npm --prefix FrontEnd run verify",
+    "verify": "npm run test:deploy && npm --prefix FrontEnd run verify",
     "e2e": "npm --prefix FrontEnd run e2e",
     "test:live": "npm --prefix FrontEnd run test:live"
   }

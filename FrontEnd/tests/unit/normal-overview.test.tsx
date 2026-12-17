@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applications, pages, visiblePages } from '@/config/catalog';
 import { CatalogView } from '@/components/shell/CatalogView';
 import { WorkspaceProvider } from '@/components/shell/WorkspaceProvider';
+import { MODULES } from '@/modules/registry';
 import { KpiCard } from '@/components/normal/KpiCard';
 import { NormalOverview } from '@/components/normal/NormalOverview';
 import { NormalShell } from '@/components/normal/NormalShell';
@@ -30,9 +31,14 @@ const settle = () => act(async () => { await Promise.resolve(); await Promise.re
 let dom: MiniDom | null = null;
 const mount = async (node: React.ReactNode, path = '/') => { dom?.unmount(); dom = miniDom(path); dom.render(tree(node)); await settle(); return dom; };
 const home = pages.find(p => p.type === 'overview')!;
+// FX Structure's Home is its own page (src/fx/pages/Home.tsx) and has no dashboard module, so these tests of the
+// template's Normal Overview give the catalogue's home a registered dashboard for the "has a dashboard" cases.
 const savedModule = home.module;
-afterEach(() => { dom?.unmount(); dom = null; home.module = savedModule; vi.unstubAllGlobals(); });
-beforeEach(() => { home.module = savedModule; });
+const savedPage = home.page;
+const dashboardId = Object.entries(MODULES).find(([, m]) => m.kind === 'dashboard')![0];
+afterEach(() => { dom?.unmount(); dom = null; home.module = savedModule; home.page = savedPage; vi.unstubAllGlobals(); });
+// The home's custom page would replace the template's Overview, so it is taken off for these tests.
+beforeEach(() => { home.module = dashboardId; home.page = undefined; });
 
 describe('KpiCard', () => {
   it('shows the title, value and caption, blue by default', () => {

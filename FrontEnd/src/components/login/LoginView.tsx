@@ -1,7 +1,7 @@
 import { ArrowRight, Eye, EyeOff, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { APP } from '@/config/app.config';
 import { useTheme } from '@/lib/client/theme';
-import { Field } from '@/components/ui/Field';
+import { authProvider } from '@/fx/auth/provider';
 import { Notice } from '@/components/ui/Notice';
 import { Captcha } from './Captcha';
 import { useLoginForm } from './useLoginForm';
@@ -30,14 +30,19 @@ export function LoginView({ footnote, initialCaptcha }: { footnote: string; init
         <button type="button" className="button secondary small login-theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-pressed={theme === 'dark'} title={theme === 'light' ? 'Switch to night mode' : 'Switch to day mode'}>
           {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />} {theme === 'light' ? 'Night' : 'Day'}
         </button>
-        <form onSubmit={submit} className="login-card">
+        <form onSubmit={submit} className="login-card" noValidate>
           <h2>Welcome back</h2>
           <p>Sign In To Continue To {APP.name}.</p>
           <span className="login-rule" aria-hidden="true" />
-          <Field label="Username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required />
+          <label className="field"><span>User</span>
+            <select value={username} onChange={e => setUsername(e.target.value)} aria-label="User">
+              <option value="">Select user</option>
+              {authProvider.listUsers().map(user => <option key={user.id} value={user.id}>{user.id}</option>)}
+            </select>
+          </label>
           <label className="field"><span>Password</span>
             <div className="password-control">
-              <input type={show ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" autoComplete="current-password" required />
+              <input type={show ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" autoComplete="current-password" />
               <button type="button" onClick={() => setShow(!show)} aria-label={`${show ? 'Hide' : 'Show'} password`}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
             </div>
           </label>

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { DEMO_PASSWORD, DEMO_USER } from '../support/demo';
+import { DEMO_PASSWORD } from '../support/demo';
+import { stubBuRequestService } from './fx-sap-stub';
 import { createRelayStub, RELAY_ORIGIN, SAP_ACCOUNT, type RelayStub } from './relay-stub';
 
 /** An FE + BE + DB application: its API calls cross the network, where a test can watch or fake them. */
@@ -40,14 +41,15 @@ export async function stubRelay(page: Page): Promise<RelayStub> {
   await page.addInitScript(([key, account]) => {
     try { if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, JSON.stringify(account)); } catch { /* storage blocked */ }
   }, ['app-sap-account', SAP_ACCOUNT] as const);
+  await stubBuRequestService(page);
   return stub;
 }
 
-/** Signs in with the application login (demo / demo and the captcha) on a page whose SAP relay is the stub. */
-export async function signIn(page: Page, password = DEMO_PASSWORD) {
+/** Signs in with the application login (a user from the dropdown, password demo and the captcha) on a page whose SAP relay is the stub. */
+export async function signIn(page: Page, password = DEMO_PASSWORD, user = 'Front Office User') {
   await stubRelay(page);
   await page.goto('/login');
-  await page.getByLabel('Username').fill(DEMO_USER);
+  await page.getByLabel('User', { exact: true }).selectOption(user);
   await page.getByPlaceholder('Enter your password').fill(password);
   const label = await page.getByRole('img', { name: /Captcha characters/ }).getAttribute('aria-label');
   await page.getByRole('textbox', { name: 'Captcha code' }).fill(label!.replace('Captcha characters: ', '').replace(/ /g, ''));

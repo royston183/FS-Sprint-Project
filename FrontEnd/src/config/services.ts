@@ -1,4 +1,4 @@
-import list from './services.json';
+import list from './services.json' with { type: 'json' };
 
 /**
  * SAP OData V4 services the applications use, listed in `services.json` (FS Sprint reads the same file). Each is reached

@@ -1,0 +1,117 @@
+/* FX Structure layout: expandable office sections in the rail, profile menu, home, placeholder and how-it-works pages.
+   Colours come from the template's variables so light and dark both follow the theme switch. */
+
+/* Rail: an office section is a button that looks like a rail link and opens its screens below it. */
+.fx-group{display:flex;flex-direction:column;gap:2px}
+.sidebar .fx-group-head{display:flex;align-items:center;gap:11px;min-height:36px;padding:8px 12px;border:0;border-radius:7px;background:transparent;color:var(--ink-2);font:inherit;text-align:left;cursor:pointer;width:100%;overflow:hidden}
+.sidebar .fx-group-head:hover{background:var(--bg)}
+.sidebar .fx-group-head>span{flex:1 1 auto;font-size:12px;font-weight:600;white-space:nowrap;text-transform:none}
+.sidebar .fx-group-head.active{color:var(--accent-ink)}
+.sidebar .fx-group-head.active>span{font-weight:700}
+.fx-chevron{flex:0 0 auto;transition:transform .15s}
+.fx-group-head[aria-expanded="false"] .fx-chevron{transform:rotate(-90deg)}
+.fx-group-items{display:flex;flex-direction:column;gap:2px;margin-left:10px;padding-left:6px;border-left:1px solid var(--line, rgba(100,120,150,.25))}
+.sidebar nav a.fx-sub{min-height:32px;padding-block:6px}
+.sidebar nav a.fx-sub>span{font-size:11.5px}
+@media(min-width:751px){
+  .sidebar:not(:hover):not(:has(:focus-visible)) :is(.fx-group-head>span,.fx-chevron){opacity:0}
+  .sidebar:not(:hover):not(:has(:focus-visible)) .fx-group-items{margin-left:0;padding-left:0;border-left:0}
+}
+
+/* Header: profile button and menu. */
+.top-actions{position:relative}
+.fx-profile{position:relative}
+.fx-profile-button{display:flex;align-items:center;gap:9px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:2px 6px;border-radius:8px}
+.fx-profile-button:hover{background:var(--bg)}
+.fx-user{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;text-transform:none}
+.fx-user b{font-size:12px;font-weight:650}
+.fx-user small{font-size:10.5px;color:var(--ink-2)}
+.fx-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;min-width:240px;padding:6px;border-radius:10px;border:1px solid var(--line, rgba(100,120,150,.3));background:var(--surface, #fff);box-shadow:0 10px 30px rgba(15,30,60,.18)}
+.fx-menu-head{display:flex;flex-direction:column;gap:2px;padding:8px 10px 10px;border-bottom:1px solid var(--line, rgba(100,120,150,.25));margin-bottom:4px}
+.fx-menu-head small{color:var(--ink-2);font-size:11px}
+.fx-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;font-size:12px;text-align:left;cursor:pointer;text-transform:none}
+.fx-menu-item:hover{background:var(--bg)}
+@media(max-width:750px){.fx-user{display:none}}
+
+/* Page header shared by Home, How it works and the screens. */
+.fx-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:var(--space-4, 20px)}
+.fx-heading h1{margin:2px 0 4px}
+.fx-heading p{margin:0;color:var(--ink-2)}
+:root{--fx-soft:#eaf3ff;--fx-soft-ink:#1265c8}
+[data-theme="dark"]{--fx-soft:#17304a;--fx-soft-ink:#7cc0f8}
+.fx-title-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.fx-role-tag{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--fx-soft);color:var(--fx-soft-ink);font-size:11px;font-weight:650}
+
+/* Placeholder screen. */
+.fx-placeholder{display:flex;flex-direction:column;gap:14px;max-width:760px}
+.fx-placeholder dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}
+.fx-placeholder dt{color:var(--ink-2);font-size:12px}
+.fx-placeholder dd{margin:0;font-weight:600}
+.fx-placeholder .fx-note{margin:0;padding:10px 12px;border-radius:8px;background:var(--fx-soft);color:var(--fx-soft-ink);font-size:12.5px}
+.fx-id{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--bg);font-family:var(--mono, ui-monospace, monospace);font-size:12px;font-weight:650}
+
+/* How it works. */
+.fx-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--space-4, 18px);align-items:start}
+.fx-phase{display:flex;flex-direction:column;gap:10px}
+.fx-phase-head{display:flex;align-items:center;gap:10px}
+.fx-phase-no{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--fx-soft);color:var(--fx-soft-ink);font-weight:700;font-size:12px}
+.fx-phase h2{margin:0;font-size:15px}
+.fx-phase>p{margin:0;color:var(--ink-2);font-size:12.5px}
+.fx-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.fx-step{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:8px;border:1px solid var(--line, rgba(100,120,150,.25))}
+.fx-step b{font-size:12.5px}
+.fx-step small{display:block;color:var(--ink-2);font-size:11.5px;margin-top:2px}
+.fx-step-text{flex:1;min-width:0}
+.fx-step-name{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.fx-planned{flex:0 0 auto;padding:1px 8px;border-radius:999px;background:var(--bg);color:var(--ink-2);font-size:10.5px;border:1px solid var(--line, rgba(100,120,150,.25))}
+
+/* Functional screens: lists, KPI row, toolbar, table, form and result. */
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.fx-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fx-loading{color:var(--ink-2);font-size:13px}
+.fx-mock-note{margin:0 0 var(--space-4, 16px);padding:9px 12px;border-radius:8px;background:var(--fx-soft);color:var(--fx-soft-ink);font-size:12.5px}
+.fx-remark{margin:0 0 var(--space-4, 16px);padding:9px 12px;border-radius:8px;background:rgba(214,64,69,.1);color:var(--ink);font-size:12.5px;border:1px solid rgba(214,64,69,.35)}
+.fx-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:var(--space-4, 16px)}
+.fx-kpi{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:10px;border:1px solid var(--line, rgba(100,120,150,.25));background:var(--surface, #fff)}
+.fx-kpi span{color:var(--ink-2);font-size:11.5px}
+.fx-kpi b{font-size:22px;font-weight:700}
+.fx-kpi small{color:var(--ink-2);font-size:10.5px}
+.fx-list{padding:0;overflow:hidden}
+.fx-toolbar{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:12px 14px}
+.fx-toolbar .field{margin:0;min-width:140px}
+.fx-toolbar .fx-search{flex:1 1 240px}
+.fx-table-wrap{overflow-x:auto}
+.fx-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.fx-table th{padding:9px 12px;text-align:left;font-size:11px;font-weight:650;color:var(--ink-2);white-space:nowrap;border-bottom:1px solid var(--line, rgba(100,120,150,.25));background:var(--bg)}
+.fx-table td{padding:9px 12px;vertical-align:top;border-bottom:1px solid var(--line, rgba(100,120,150,.18))}
+.fx-table .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fx-table td small.fx-sub{display:block;color:var(--ink-2);font-size:10.5px}
+.fx-empty{padding:28px 12px;text-align:center;color:var(--ink-2)}
+.fx-link{border:0;background:transparent;color:var(--accent-ink, #1265c8);font:inherit;font-weight:650;cursor:pointer;padding:0;text-decoration:underline}
+.fx-row-action{min-height:28px;padding:3px 12px;font-size:12px}
+.fx-form{display:flex;flex-direction:column;gap:var(--space-4, 18px);padding:18px}
+.fx-field{display:flex;flex-direction:column;gap:4px}
+.fx-req{color:#d64045;font-style:normal}
+.fx-hint{color:var(--ink-2);font-size:11px;margin:0}
+.fx-error{color:#d64045;font-size:11.5px}
+.fx-field[data-invalid="true"] :is(input,select){border-color:#d64045}
+.fx-form-error{margin:0 0 var(--space-4, 16px);padding:9px 12px;border-radius:8px;background:rgba(214,64,69,.1);border:1px solid rgba(214,64,69,.35);color:var(--ink);font-size:12.5px;font-weight:600}
+.fx-docs{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:6px}
+.fx-docs li{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;border:1px solid var(--line, rgba(100,120,150,.25));font-size:12.5px}
+.fx-docs li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fx-docs li small{color:var(--ink-2);font-size:11px}
+.fx-facts{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}
+.fx-facts dt,.fx-result dt{color:var(--ink-2);font-size:12px}
+.fx-facts dd,.fx-result dd{margin:0;font-weight:600}
+.fx-bulkbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--line, rgba(100,120,150,.25));border-bottom:1px solid var(--line, rgba(100,120,150,.25));background:var(--bg)}
+.fx-bulk-count{margin-right:auto;color:var(--ink-2);font-size:12px;font-weight:600}
+.fx-table .fx-check{width:36px;padding-right:0;text-align:center}
+.fx-row-selected td{background:var(--fx-soft)}
+.fx-decision{display:flex;flex-direction:column;gap:12px}
+.fx-decision p{margin:0}
+.fx-ids{font-weight:600;overflow-wrap:anywhere}
+.fx-subhead{margin:16px 0 8px;font-size:13px}
+.fx-form-actions{justify-content:flex-end}
+.fx-result{display:flex;flex-direction:column;gap:14px;max-width:760px;padding:18px}
+.fx-result h2{margin:0;font-size:16px}
+.fx-result dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}

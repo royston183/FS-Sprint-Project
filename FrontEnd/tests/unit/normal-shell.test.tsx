@@ -22,7 +22,8 @@ vi.mock('@/runtime', async original => ({ ...(await original<typeof import('@/ru
 const workspace: WorkspaceInfo = {
   session: null, systemId: 'TEST', client: '100', relayUrl: 'http://localhost:3001', usesSap: false, services: [], gallery: true
 };
-const settings = pages.find(p => p.id === 'settings')!;
+// FX Structure keeps Settings out of its navigation (devOnly); these tests of the Normal frame need it as a visible page.
+const settings: CatalogPage = { ...pages.find(p => p.id === 'settings')!, devOnly: false };
 const catalogue: CatalogPage[] = [
   { id: 'overview', title: 'Overview', short: 'Overview', icon: 'overview', type: 'overview', code: 'X', description: 'At a glance.' },
   {

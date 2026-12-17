@@ -1,6 +1,7 @@
 // Navigation catalogue (same shape as ALM config/catalog.mjs): left-rail pages → folders → applications.
 // Register standard modules in src/modules/registry.ts, or custom pages in src/pages/registry.ts.
 import type { IllustrationName } from '@/components/normal/Illustration';
+import { FX_APPS, FX_SECTIONS, pageKeyOf, slugOf } from '@/fx/registry';
 
 /**
  * The curated icons of pages, folders and applications (src/components/ui/icons.ts maps each to its lucide icon).
@@ -38,9 +39,21 @@ export interface CatalogNode {
 export interface CatalogPage extends CatalogNode { short: string; icon: IconName; code: string }
 export interface AppEntry extends CatalogNode { href: string }
 
+/** The office folders and their screens come from the FX registry (src/fx/registry.ts); nothing lists a screen here by hand. */
+const fxSections: CatalogPage[] = FX_SECTIONS.map((s): CatalogPage => ({
+  id: s.id, title: s.title, short: s.title, icon: s.icon, type: 'folder', code: 'FX STRUCTURE', description: s.description,
+  children: FX_APPS.filter(a => a.section === s.id && a.active).sort((a, b) => a.sequence - b.sequence).map((a): CatalogNode => ({
+    id: slugOf(a), title: a.name, description: a.description, type: 'application', icon: a.icon, page: pageKeyOf(a), heading: 'custom'
+  }))
+}));
+
 export const pages: CatalogPage[] = [
-  { id: 'overview', title: 'Overview', short: 'Overview', icon: 'overview', type: 'overview', code: 'FOUNDATION', description: 'Your SAP workspace, at a glance.' },
+  { id: 'overview', title: 'Home', short: 'Home', icon: 'overview', type: 'overview', code: 'FX STRUCTURE', page: 'fx-home', heading: 'custom', description: 'The applications of your office and the shared reports.' },
+  { id: 'how-it-works', title: 'How it works', short: 'How it works', icon: 'workflow', type: 'application', code: 'FX STRUCTURE', page: 'fx-how-it-works', heading: 'custom', description: 'The foreign exchange deal cycle and the screens that belong to each step.' },
+  ...fxSections,
   {
+    // The template's workspace settings stay out of the navigation for now (agreed): the sidebar, Home and the search
+    // never list them; they open only by their address (/settings/...).
     id: 'settings', title: 'Settings', short: 'Settings', icon: 'settings', type: 'folder', code: 'WORKSPACE',
     description: 'Manage your SAP connection, service mappings and appearance.',
     children: [

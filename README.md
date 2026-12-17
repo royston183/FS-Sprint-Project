@@ -1,82 +1,84 @@
 # FX Structure
 
-Built from the SAP Standalone Application template @ f36965f. Records: `APPLICATION.md` and `records/`.
+A central Foreign Exchange and Treasury Management workspace for the Front Office, Mid Office and Back Office, with a
+common Reporting section. Records: `APPLICATION.md` and `records/`.
 
-The template for SAP web applications: a **FrontEnd** (Vite + React), a **BackEnd** (Node 22 + Fastify) and a **DB**
-(SQLite), built on the framework of ALM Central (same shell, navigation rail that expands and collapses, tiles,
-tables, sorting, filters, dialogs and light/dark themes) and integrated with SAP S/4HANA through OData V4 RAP services.
-It is the reference project for every new SAP web application: new requirements are built here, on this structure
-(`docs/stack-and-structure.md`). The FrontEnd is a static site whose browser code calls SAP through the local SAP
-relay (`http://localhost:3001`, on the user's own PC, on the VPN; built separately). It opens on ALM's login page
-(`demo` / `demo` and a captcha), and every SAP call runs as the SAP user set in Settings → SAP Connection, with that
-user's SAP authorizations. The BackEnd keeps only the application's own data.
+Phase 1 is the **framework** only: sign-in with three role users, role-based navigation and route protection, a Home
+page per role, a central registry of 21 screens and one independent placeholder per screen. The business functions
+(hedge requests, approvals, 360T, confirmations, settlements, MTM, payments, reports) and the SAP connection come in
+later phases.
 
-New applications use the **Tile Based Template** by default, with no template-choice prompt. User-requested pages
-can use custom layouts, components and scoped styles within the same workspace. Use a catalogue node's `page` and
-`FrontEnd/src/pages/registry.ts` for a custom screen; see `docs/how-to-add-an-application.md`, section 2c.
+It is a front end only application: a static site (Vite + React, Tile theme) with no BackEnd and no database. Its
+look, shell and controls are those of the SAP Standalone Application template @ f36965f.
 
 ## Run
 
+FS Sprint installs and starts the application for you (Run locally). Stand-alone:
+
 ```powershell
 npm run install:all
-copy .env.example .env.local   # optional: VITE_SAP_USERNAME / VITE_SAP_PASSWORD as the default SAP account
-npm run dev                    # FrontEnd http://127.0.0.1:3100 (opens the login page), BackEnd http://127.0.0.1:3200
+npm run dev     # http://127.0.0.1:3100, opens the sign-in page
 ```
 
-Sign in with `demo` / `demo`. Modules still on sample data keep it in memory; the application's own data (`app`
-modules) lives in the SQLite database `DB/app.db`, in tables generated from the module definitions
-(`npm run gen-schema`, `DB/README.md`), seeded with sample rows on first use. SAP modules (`sap`, such as Time
-Buckets): connect the VPN, start the relay and use the SAP account from `.env.local`, or enter one in Settings → SAP
-Connection and choose Test & save.
-With the Gallery enabled the rail shows **Samples**: Deals (large list with layouts + object page), Monthly Amounts (header + items), Budget Upload (upload & preview), Liquidity Statement (formatted report), Cash Flow Lines (line items with ALV layouts) and Treasury Overview (dashboard).
+## Sign in
 
-A **Front end only** application (`-AppType FrontEnd`) has the FrontEnd alone: SAP through the relay as above, and the
-application's own data in browser storage (`docs/stack-and-structure.md`).
+Pick a user, enter `demo` and the captcha.
+
+| User | Password | Opens |
+|---|---|---|
+| Front Office User | demo | Front Office and Reporting |
+| Mid Office User | demo | Mid Office and Reporting |
+| Back Office User | demo | Back Office and Reporting |
+
+These are demonstration logins checked in the browser. They gate the screens; they are not production security.
+
+## What is in it
+
+- **Header:** user, office role, Day/Night switch, profile menu, sign-out; breadcrumbs `Home / <office> / <screen>`.
+- **Sidebar:** Home, How it works, and the user's office and Reporting as expandable sections; the open screen is marked.
+  It collapses to a rail, and becomes a menu on a narrow screen.
+- **Home:** welcome, office role, Operational and Reporting tiles of that role, and a search over their names and
+  descriptions.
+- **21 screens**, each an independent placeholder in `FrontEnd/src/fx/screens/<office>/<slug>/`:
+
+  | Office | Screens |
+  |---|---|
+  | Front Office (FO) | BU Request Screen, Deal Approver, BU Request Confirmation |
+  | Mid Office (MO) | Send Request to 360T, Forward Deal Confirmation, Termination Confirmation, MO Monitor, Forward Settlement, Forward Settlement Confirmation |
+  | Back Office (BO) | Bank Settlement, Deal Creation, Forward Error Correction, Termination, MTM, Payment Monitor |
+  | Reporting (RP) | Open Forwards, Open Hedge Requests, Forward Dashboard, Bankwise Settlement, NOP (Net Open Position), Front Office Dashboard |
+
+- **Route guard:** a role that opens another office's address sees "You do not have access to this page"; an address
+  that is not in the registry shows "Page not found". Both lead back to Home.
+- **How it works:** the planned flow in four phases, with the screens as steps.
+- The template's Settings pages are not part of the navigation.
+
+## Where things are
+
+```
+FrontEnd/src/fx/registry.ts     the one list of sections and screens (ID, name, route, roles, sequence, active)
+FrontEnd/src/fx/auth/           provider.ts (the users, the only file to replace for SSO) and session.ts
+FrontEnd/src/fx/layout/         shell, sidebar, header, route guard, placeholder screen, styles
+FrontEnd/src/fx/pages/          Home and How it works
+FrontEnd/src/fx/screens/        one folder per screen, discovered by the registry's route
+FrontEnd/src/config/catalog.ts  generated from the registry
+docs/fx-adding-a-screen.md      how to add or build out a screen
+```
+
+## Add a screen
+
+One registry entry and one folder. Steps and the checklist are in `docs/fx-adding-a-screen.md`.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | FrontEnd (Vite, 127.0.0.1:3100) and BackEnd (Fastify, 127.0.0.1:3200), wired to each other |
-| `npm run verify` | Per folder: typecheck, lint, unit + integration tests (with the conformance check), production build |
-| `npm run e2e` | Playwright end-to-end tests in Microsoft Edge on the builds (ports 3300 / 3301; the relay is a stub inside the tests) |
-| `npm run test:live` | Read-only check against the real SAP system, through the relay, with the SAP account in `.env.local` |
-| `npm run build-db` | Builds `DB/app.db` from `DB/schema/` |
-| `npm run deploy` | Browser GitHub sign-in, private repository, push to `main`; GitHub Actions deploys `main` to Azure |
-
-## Deploy after verification
-
-Put `PROVISIONER_KEY` in the uncommitted `.env.local` file, run `npm run verify`, then run `npm run deploy`. The
-terminal asks **Deploy it now?**. On confirmation, Git Credential Manager opens GitHub in the browser, the signed-in
-account receives a private repository (`main` plus `develop`), MySQL and the Node 22 Function App are provisioned,
-and `main` is pushed. The **Deploy** GitHub Actions workflow then verifies, builds and publishes `main`: Azure only
-ever receives what is on `main`, never a local build, and the deployed page carries no SAP account. Later changes
-deploy the same way: `npm run deploy` replays them on the latest `main` and pushes. The terminal finishes with the GitHub, backend, and live website URLs. See
-`docs/deploy-end-to-end.md` for configuration, security behavior, and failure recovery.
-
-## Structure
-
-```
-FrontEnd/            Vite + React, static: src/App.tsx (pages), components/ (ALM classes), modules/, lib/, styles/ (ALM's CSS)
-  src/core/          the SAP OData V4 client (sap/) and the screen services, shared with the BackEnd (never sap/)
-  src/lib/client/    data.ts (the one data client), backend-api.ts (the only BackEnd calls), sap-account.ts, app-login.ts
-  src/pages/         custom React pages and their registry (user-requested layouts)
-BackEnd/             Node + Fastify: src/server.ts, src/function.ts (Azure), src/db.ts; the application's own data only
-DB/                  SQLite locally; deployment migrates its structure (never rows) to Azure MySQL
-records/  scripts/  docs/
-```
-
-The full layout, the exact versions and the ports: `docs/stack-and-structure.md`.
+| `npm run dev` | The FrontEnd (Vite, 127.0.0.1:3100) |
+| `npm run verify` | Typecheck, lint, unit tests (with the conformance check) and the production build |
+| `npm run e2e` | Playwright tests in Microsoft Edge |
 
 ## Security
 
-This is a demo setup. The workspace login (`demo` / `demo` and a captcha) is checked in the browser: it gates the
-screens, it is not a security boundary. SAP checks its own users: every SAP call carries the SAP account of the tab,
-and after SAP rejects an account further calls pause so it is not locked. **Demo only: the BackEnd has no
-authentication.** Any client that reaches it can read and write the application's own data and claim any
-`x-app-user`; CORS (the FrontEnd's origins only) and the `x-app-request: 1` write header only stop browsers.
-Production hardening is done by hand, per application. Both servers listen on `127.0.0.1`. `VITE_*` values are built
-into the page, so a build made with `VITE_SAP_USERNAME` / `VITE_SAP_PASSWORD` is for your own PC only; the deploy
-pipeline never passes them.
-
-Adding an application: `docs/how-to-add-an-application.md`. SAP details: `docs/sap-connectivity.md`.
+Demo only. The sign-in is checked in the browser and the route guard runs in the browser: a person who can change
+the page's code can bypass both. Before real data is shown, replace `FrontEnd/src/fx/auth/provider.ts` with enterprise
+sign-in, SAP authentication or SSO, and enforce the roles on the server that supplies the data.

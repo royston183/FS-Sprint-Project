@@ -7,7 +7,7 @@ import { setPlatform } from '@core/platform';
 import { browserPlatform } from '@/lib/client/browser-platform';
 import { buildConfig, buildConfigError } from '@/lib/client/sap-account';
 
-export const APP_TYPE = 'fullstack' as 'fullstack' | 'frontend';
+export const APP_TYPE = 'frontend' as 'fullstack' | 'frontend';
 export const APP_THEME = 'tiles' as 'tiles' | 'normal';
 
 /** Sets the browser platform. Returns what is wrong with the build's SAP settings ('' when nothing is), for the page to show. */

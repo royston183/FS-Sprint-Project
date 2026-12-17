@@ -46,7 +46,7 @@ const find = (pred: (e: ReactElement<Props>) => boolean): ReactElement<Props> =>
   return hit;
 };
 const type = (pred: (e: ReactElement<Props>) => boolean, value: string) => (find(pred).props.onChange as (e: unknown) => void)({ target: { value } });
-const username = (e: ReactElement<Props>) => e.props.label === 'Username';
+const username = (e: ReactElement<Props>) => e.type === 'select';
 const password = (e: ReactElement<Props>) => e.type === 'input' && e.props.autoComplete === 'current-password';
 const captchaInput = (e: ReactElement<Props>) => e.type === 'input' && e.props['aria-label'] === 'Captcha code';
 const shownCaptcha = () => find(e => e.type === Captcha).props.code;
@@ -71,11 +71,26 @@ beforeEach(() => {
   h.router.refresh = vi.fn();
 });
 
+const optionValues = () => elements(find(username)).filter(e => e.type === 'option').map(e => e.props.value);
+
 describe('LoginView', () => {
-  it('a wrong user name or password says so, does not sign in, and shows a new captcha', () => {
+  it('offers a user dropdown with the three demonstration users', () => {
+    expect(optionValues()).toEqual(['', 'Front Office User', 'Mid Office User', 'Back Office User']);
+  });
+
+  it('no user or no password asks for both and does not sign in', () => {
+    submit('', 'demo', 'abcde');
+    expect(notice()).toBe('Select a user and enter the password.');
+    submit('Mid Office User', '', 'abcde');
+    expect(notice()).toBe('Select a user and enter the password.');
+    expect(signedInUser()).toBeNull();
+    expect(h.router.replace).not.toHaveBeenCalled();
+  });
+
+  it('a wrong password says so, does not sign in, and shows a new captcha', () => {
     expect(notice()).toBeNull();
-    submit('demo', 'wrong', 'abcde');
-    expect(notice()).toBe('Incorrect user name or password.');
+    submit('Mid Office User', 'wrong', 'abcde');
+    expect(notice()).toBe('Incorrect password for the selected user.');
     expect(signedInUser()).toBeNull();
     expect(h.router.replace).not.toHaveBeenCalled();
     expect(shownCaptcha()).toBe('NEW01');
@@ -83,22 +98,15 @@ describe('LoginView', () => {
     expect(find(password).props.value).toBe('');
   });
 
-  it('a wrong user name is refused the same way', () => {
-    submit('someone', 'demo', 'ABCDE');
-    expect(notice()).toBe('Incorrect user name or password.');
-    expect(signedInUser()).toBeNull();
-    expect(h.router.replace).not.toHaveBeenCalled();
-  });
-
   it('a wrong captcha is refused before the password is checked', () => {
-    submit('demo', 'demo', 'XXXXX');
+    submit('Mid Office User', 'demo', 'XXXXX');
     expect(notice()).toBe('That captcha code does not match. Please try the new code.');
     expect(signedInUser()).toBeNull();
     expect(shownCaptcha()).toBe('NEW01');
   });
 
   it('the right user, password and captcha sign in and open the start page', () => {
-    submit('DEMO', 'demo', 'abcde');
+    submit('Back Office User', 'demo', 'abcde');
     expect(notice()).toBeNull();
     expect(signedInUser()).toBe('demo');
     expect(h.router.replace).toHaveBeenCalledWith('/');

@@ -13,7 +13,8 @@ describe('services.json', () => {
       expect(s.key).toMatch(/^[a-z][a-z0-9-]*$/);
       expect(typeof s.title === 'string' && s.title.trim() !== '').toBe(true);
       expect(s.binding).toMatch(/^[A-Z][A-Z0-9_]*$/);
-      expect(s.path).toMatch(/^\/sap\/opu\/odata4\/[A-Za-z0-9_/]+\/$/);
+      // An OData V4 service root, or an OData V2 service root (read only: the template's writes are V4).
+      expect(s.path).toMatch(/^\/sap\/opu\/odata(4)?\/[A-Za-z0-9_/]+\/$/);
     }
     expect(new Set(list.map(s => s.key)).size).toBe(list.length);
   });
