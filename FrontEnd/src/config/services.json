@@ -10,5 +10,11 @@
     "title": "FX BU Request (OData V2, read only)",
     "binding": "ZFS_ST_BU_REQ_SRV",
     "path": "/sap/opu/odata/sap/ZFS_ST_BU_REQ_SRV/"
+  },
+  {
+    "key": "fx-mid-office",
+    "title": "FX Mid Office hedges (OData V2, read only)",
+    "binding": "ZFS_ST_SRV",
+    "path": "/sap/opu/odata/sap/ZFS_ST_SRV/"
   }
 ]

@@ -123,7 +123,8 @@ Phase 1 builds the framework only. Phase 2 replaces the placeholders of eight sc
 |---|---|---|---|---|---|---|
 | `fx-bu-request` | custom page (list + record page), service layer `FrontEnd/src/fx/hedge/service.ts` | BU Request Screen (FO001, ZFS_ST_M001) | Tabs, FormGrid, AmountInput, Badge, Toast | SAP read only (OData V2 `ZFS_ST_BU_REQ_SRV`, live requests); Submit and Resubmit refused until the SAP write is approved; the mock stays in `fx/mock/` for the unit tests | `fx-bu-request` | live read built, awaiting UI approval |
 | `fx-deal-approver` | custom page (list, display pop-up, decision pop-up), service layer `FrontEnd/src/fx/hedge/deal-approver-service.ts` | Deal Approver (FO002, ZFS_ST_M027) | Tabs, Badge, Modal, Notice | SAP read only (same V2 service, live requests); Approve and Send for correction refused until the SAP write is approved | `fx-bu-request` | live read built, awaiting UI approval |
-| (other 19 screens) | custom placeholder pages, each in its own folder under `FrontEnd/src/fx/screens/`, listed once in `FrontEnd/src/fx/registry.ts` | | | | | placeholder |
+| `fx-mid-office` | six custom pages on one shared worklist (`FrontEnd/src/fx/screens/mid-office/shared/`), service layer `FrontEnd/src/fx/hedge/mid-office-service.ts` | Send Request to 360T (MO001, ZFS_ST_M003), Forward Deal Confirmation (MO002, ZFS_ST_M005), Termination Confirmation (MO003, ZFS_ST_M017), MO Monitor (MO004, ZFS_ST_M016), Forward Settlement (MO005, ZFS_ST_M031), Forward Settlement Confirmation (MO006, ZFS_ST_M007) | Tabs, Badge, Modal | SAP read only (OData V2 `ZFS_ST_SRV`, set `ZFS_ST_360TSet`, all hedges, selected per program in the browser); every SAP action shown unavailable with the missing operation; MO005 and MO006 have no SAP read service and show none | `fx-mid-office` | MO001 to MO004 live read built, MO005 and MO006 blocked on SAP; awaiting UI approval |
+| (other 13 screens) | custom placeholder pages, each in its own folder under `FrontEnd/src/fx/screens/`, listed once in `FrontEnd/src/fx/registry.ts` | | | | | placeholder |
 
 ## Screens
 
@@ -134,7 +135,7 @@ Phase 1 builds the framework only. Phase 2 replaces the placeholders of eight sc
 | 3 | How it works (`/how-it-works`): four phases, the 21 screens as planned steps | custom | none | pending |
 | 4 | Main layout: header (user, office role, Day/Night, profile menu, sign-out, breadcrumbs) and collapsible sidebar with expandable office sections | custom | none | pending |
 | 5 | Office folders (`/front-office`, `/mid-office`, `/back-office`, `/reporting`): tiles of that section | Tile | none | pending |
-| 6 | 19 screen placeholders (FO003 to RP006): name, ID, section, description, later-phase note | B-empty | none | pending |
+| 6 | 13 screen placeholders (FO003, Back Office, Reporting): name, ID, section, description, later-phase note | B-empty | none | pending |
 | 7 | Not available for your role (any other office's address) | B-empty | none | pending |
 | 8 | Page not found (any address not in the registry) | B-empty | none | pending |
 | 9 | BU Request Screen, list (`/front-office/bu-request`): KPI row by status, status tabs, search, Business Unit and Buy / Sell filters, last 100 requests, "Correct" or "Display" per row | Tabs, Badge | search (text), Business Unit (select), Buy / Sell (select) | pending |
@@ -142,6 +143,12 @@ Phase 1 builds the framework only. Phase 2 replaces the placeholders of eight sc
 | 11 | Deal Approver, list (`/front-office/deal-approver`): KPI row (waiting, approved, sent for correction, selected), status tabs opening on Request Created, search, Business Unit and Buy / Sell filters, checkbox on pending rows only, "Approve selected" and "Send selected for correction", "Display" per row | Tabs, Badge, Notice | search (text), Business Unit (select), Buy / Sell (select), row selection (checkbox) | pending |
 | 12 | Deal Approver, decision pop-up: requests chosen, optional comment (255 characters), Approve requests / Send for correction | Modal, Notice | comment (text area, 255) | pending |
 | 13 | Deal Approver, display pop-up: request details, documents, correction remark; Approve / Send for correction when pending | Modal, Badge | none | pending |
+| 14 | Send Request to 360T (MO001, `/mid-office/send-request-360t`): live note, KPIs (ready to send, already has a deal number, value date passed), search, Company Code, Business Unit, Currency, Booking Date and Value Date ranges, Clear, Refresh; hedges in status 02, earliest value date first; one hedge selected by a radio per row; "Send to 360T (Test)" with its reason line and the $metadata check of HedgeId, disabled until the SAP write is approved | Tabs, Badge | search (text), Company Code, Business Unit, Currency (select), Booking Date from / to, Value Date from / to (date), row selection (radio) | pending |
+| 15 | Forward Deal Confirmation (MO002, `/mid-office/forward-deal-confirmation`): KPIs (waiting for MT300, with the bank, confirmed, needs correction), status tabs 07 to 12 and All, filters; "Generate MT300", "Check bank status", "Confirm deal", "Reject to Front Office", "Send back to bank" shown unavailable | Tabs, Badge | search, Company Code, Business Unit, Currency, Value Date from / to | pending |
+| 16 | Termination Confirmation (MO003, `/mid-office/termination-confirmation`): KPIs (waiting for confirmation, value date passed), hedges in status 14, filters; "Confirm termination", "Reject termination" shown unavailable | Badge | search, Company Code, Business Unit, Currency, Value Date from / to | pending |
+| 17 | MO Monitor (MO004, `/mid-office/mo-monitor`): KPIs (deals, in confirmation, confirmed, exceptions), lifecycle tabs and All, all filters; read only, no SAP actions | Tabs, Badge | search, Company Code, Business Unit, Currency, Booking Date and Value Date ranges | pending |
+| 18 | Mid Office hedge display pop-up (`?open=<id>` on MO001 to MO004): hedge, status, request and deal details, remark, link to the screen that works on it now; Close | Modal, Badge | none | pending |
+| 19 | Forward Settlement (MO005) and Forward Settlement Confirmation (MO006): the message that SAP has no read service for them, what the SAP program lists, what SAP must offer first; no rows | B-empty | none | pending |
 
 ## Navigation plan
 
@@ -189,6 +196,13 @@ The sidebar lists Home, How it works, and the user's office and Reporting as exp
 - From `/front-office/deal-approver`: row link "Open request <id>" and row button "Display" → display pop-up of that request (pop-up, a quick look at one record; closes on the same list `/front-office/deal-approver`)
 - From `/front-office/deal-approver`: "Approve selected" and "Send selected for correction" → decision pop-up for the ticked requests (pop-up, few fields; closes on `/front-office/deal-approver`) (write control, runs on the mock until the SAP write is approved) (after UI approval)
 - From the display pop-up of a pending request: "Approve" and "Send for correction" → decision pop-up for that request (pop-up; closes on `/front-office/deal-approver`) (write control) (after UI approval)
+- From any screen (Mid Office User): sidebar section "Mid Office" → links "Send Request to 360T", "Forward Deal Confirmation", "Termination Confirmation", "MO Monitor", "Forward Settlement", "Forward Settlement Confirmation" → their `/mid-office/...` routes (page, a task screen or monitor; Back `/`)
+- From `/mid-office/send-request-360t`, `/mid-office/forward-deal-confirmation`, `/mid-office/termination-confirmation`, `/mid-office/mo-monitor`: row link "Open hedge <id>" and row button "Display" → `?open=<id>` on the same route (pop-up, a quick look at one hedge; closes on the same list)
+- From the Mid Office hedge display pop-up: "Worked on now in <screen>" link → `/mid-office/forward-deal-confirmation?open=<id>`, `/mid-office/termination-confirmation?open=<id>` or `/mid-office/send-request-360t?open=<id>` as the hedge status says (page with its pop-up; Back the list it came from)
+- From each Mid Office screen: "Back to Home" → `/` (page; Back `/`)
+- From `/mid-office/send-request-360t`: "Send to 360T (Test)" → inline result on the same list `/mid-office/send-request-360t`: once SAP confirms status 05 the hedge leaves the list and the list is read again; on an error the hedge stays and the error shows (write control, POST `ZFS_ST_SRV/MarkAsSent` with HedgeId, status 02 to 05 only, nothing goes to 360T; disabled until the person approves the SAP write) (after UI approval)
+- From `/mid-office/forward-deal-confirmation`: "Generate MT300", "Check bank status", "Confirm deal", "Reject to Front Office", "Send back to bank" (write controls, shown unavailable: no SAP write service) (after UI approval)
+- From `/mid-office/termination-confirmation`: "Confirm termination", "Reject termination" (write controls, shown unavailable: no SAP write service) (after UI approval)
 
 ## Approvals
 
@@ -216,12 +230,22 @@ service `ZFS_ST_BU_REQ_SRV` (key `fx-bu-request`, entity set `HEDGESet` over ZFS
 31 rows read by FS Sprint on 2026-12-17). The V4 RAP service `ZFS_SD_FXBUREQUEST` / `ZFS_SB_FXBUREQUEST_O4_API` (for writes and
 documents) is not created: VS Code ADT is not connected.
 
+The Mid Office screens read the existing OData V2 service `ZFS_ST_SRV` (key `fx-mid-office`, path `/sap/opu/odata/sap/ZFS_ST_SRV/`,
+entity set `ZFS_ST_360TSet` over ZFS_ST_T001; 212 rows read by FS Sprint on 2026-12-17, PASS). It ignores `$top`, `$filter`
+and `$orderby`, so each screen reads it once and selects its rows in the browser. On 2026-12-17 the POST function import `MarkAsSent`
+(input `HedgeId`, Edm.String, MaxLength 10; returns the hedge) was added to it for MO001 (`ZCL_ZFS_ST_MPC_EXT` DEFINE and
+`ZCL_ZFS_ST_DPC_EXT` execute_action, transport DS4K907546). It moves only the given hedge from status 02 to 05 after the lock,
+status, company code authorization (F_BKPF_BUK, 02) and detail checks, and transmits nothing to 360T. The app does not call it yet:
+the SAP write is not approved, and no live POST has been run. Tested and not usable for the screens on 2026-12-17:
+`ZFS_ST_MT300_NEW_SRV` (DealSet reads; its other sets need a HedgeId filter; writes are V2 function imports), `ZFS_ST_FWD_PCR_SRV` (501,
+create only), `ZFS_ST_SETTLE_SRV` (500 SYNTAX_ERROR), `ZFS_ST_HEDGE_SRV` (501).
+
 ## Solution design
 
-- **Data sources:** `fx-bu-request` and `fx-deal-approver` — live requests read from SAP through the V2 service `ZFS_ST_BU_REQ_SRV` (read only, `FrontEnd/src/fx/sap/`); writes refused until UI approval and SAP write approval; the other screens are placeholders; SAP S/4HANA, SAP TRM, 360T and bank connections are later phases.
+- **Data sources:** `fx-bu-request` and `fx-deal-approver` — live requests read from SAP through the V2 service `ZFS_ST_BU_REQ_SRV` (read only, `FrontEnd/src/fx/sap/`); `fx-mid-office` — live hedges read through the V2 service `ZFS_ST_SRV` (MO001's MarkAsSent off until the SAP write is approved); writes refused until UI approval and SAP write approval; the other screens are placeholders; SAP S/4HANA, SAP TRM, 360T and bank connections are later phases.
 - **UI:** one central registry (`FrontEnd/src/fx/registry.ts`) drives the sidebar, Home tiles, search, route guard, breadcrumbs and catalogue. Login with user dropdown; role Home with tiles; collapsible sidebar with expandable office sections; breadcrumb `Home / <section> / <screen>`. The BU Request Screen is a list with status tabs and a request page; it shows counts per status only, no charts. The template Settings pages are not in the navigation.
-- **Volumes and performance:** the BU list holds the last 100 requests; the other screens read nothing.
-- **Services:** `ZFS_ST_BU_REQ_SRV` (V2, read only, set HEDGESet, key `fx-bu-request`): used fields ZhedgeId, Zstatus, Zbu, Zbukrs, ZbookingDate, ZvalueDate, Zamount, Zcurrency1, Zcurrency2, ZbuySell, Zrfha, Zremark, Zcruser, Zdcrdat, Ztcrtim, Zupuser, Zdupdat, Ztuptim; missing: documents, status texts, value lists (the app keeps fixed texts and the lists seen on the requests). Planned for writes: `ZFS_SB_FXBUREQUEST_O4_API` (V4).
+- **Volumes and performance:** the BU list holds the last 100 requests; the Mid Office screens read all hedges of ZFS_ST_T001 once (212 on 2026-12-17) and filter in the browser; the other screens read nothing.
+- **Services:** `ZFS_ST_BU_REQ_SRV` (V2, read only, set HEDGESet, key `fx-bu-request`): used fields ZhedgeId, Zstatus, Zbu, Zbukrs, ZbookingDate, ZvalueDate, Zamount, Zcurrency1, Zcurrency2, ZbuySell, Zrfha, Zremark, Zcruser, Zdcrdat, Ztcrtim, Zupuser, Zdupdat, Ztuptim; missing: documents, status texts, value lists (the app keeps fixed texts and the lists seen on the requests). Planned for writes: `ZFS_SB_FXBUREQUEST_O4_API` (V4). `ZFS_ST_SRV` (V2, set ZFS_ST_360TSet, key `fx-mid-office`): the hedge fields of ZFS_ST_T001 with spot and forward rates and partner; POST function import `MarkAsSent` (HedgeId) for MO001.
 - **App tables:** none (Front end only).
 - **Acceptance checks:**
   - `shared` — wrong password or no user selected → a message, no sign-in
@@ -245,9 +269,16 @@ documents) is not created: VS Code ADT is not connected.
   - Volumes: list reads the last 500 requests of all statuses.
   - Acceptance: `fx-deal-approver` — the list opens on Request Created; approving a selected request → "1 request(s) approved." and it moves to Request Confirmed; sending for correction with a comment → the comment shows as the correction remark; a request already decided cannot be decided again; a Mid Office user is refused.
   - Spec: `records/fx-structure-spec.md` section FO002.
+- **Mid Office, MO001 to MO006 (ZFS_ST_M003, M005, M017, M016, M031, M007):**
+  - Data sources: `fx-mid-office` — all hedges from `ZFS_ST_SRV` / `ZFS_ST_360TSet`, read once per screen; each program's selection applied in the browser (`FrontEnd/src/fx/hedge/mid-office-rules.ts`, `MO_SCOPE`): MO001 status 02; MO002 statuses 07 to 12 with a deal number; MO003 status 14; MO004 every hedge with a deal number. MO005 needs ZFS_ST_FWD_CDS with utilisation, cancellation and rollover sums; MO006 needs linked deals and the approval status of ZFS_NY_TRMT006: neither has a SAP read service, so both show the missing service and no rows.
+  - Code: SAP call `FrontEnd/src/fx/sap/mid-office-sap.ts`; rules and service `FrontEnd/src/fx/hedge/mid-office-rules.ts`, `mid-office-service.ts`; screens `FrontEnd/src/fx/screens/mid-office/<screen>/` on the shared `HedgeWorklist`, `HedgeDisplay`, `MissingSource`.
+  - Actions: MO001 "Send to 360T (Test)" is wired to the V2 POST function import `ZFS_ST_SRV/MarkAsSent` (HedgeId; SAP moves only that hedge from status 02 to 05, nothing transmitted to 360T; on confirmed status 05 the row leaves the list, on an error it stays with the error shown), and stays disabled while `SEND_360T_WRITE_APPROVED` is false; the person's explicit request for this V2 POST overrides the template's "V2 is read only" default. The other actions are shown disabled with the missing SAP operation; nothing simulates a 360T submission, confirmation or settlement.
+  - Acceptance: `fx-mid-office` — a Mid Office user opens all six screens from the sidebar; MO001 lists only status 02 hedges, earliest value date first; Value Date from after to → "Value Date from must not be after Value Date to."; a SAP failure shows the SAP message and no rows; the MO Monitor has no SAP actions; Front and Back Office users cannot open the Mid Office screens.
+  - Spec: `records/fx-structure-spec.md` section "Mid Office (MO001 to MO006)".
 - **Screen contracts:**
   - `fx-deal-approver` — first read: requests waiting for my decision; action: approve or send for correction one or several; view: list with status tabs and checkboxes, display and decision pop-ups; avoid: any decision stored in SAP before approval, charts
   - `fx-bu-request` — first read: my recent hedge requests and their status; action: raise a new request, or correct a request sent for correction; view: list with status tabs and KPI row, then a request page with documents; avoid: any write to SAP before approval
+  - `fx-mid-office` — first read: the hedges my Mid Office step works on now; action: find and display a hedge, follow it to the screen that works on it; view: KPI row, status tabs, filters, table, display pop-up; avoid: any simulated SAP action, sample rows on screens without a SAP read
   - `home` — first read: which applications my office can open; action: open a tile or search; view: tiles by section; avoid: KPIs, charts, dummy numbers
   - `placeholder` — first read: screen name, ID, section, description; action: back to Home; view: header and a "later phase" note; avoid: forms, tables, workflows
 
@@ -270,6 +301,14 @@ documents) is not created: VS Code ADT is not connected.
 | 13 | "leave FO001 on the mock and build FO002 Deal Approver next." | FO001 stays on the labelled mock (live read parked); FO002 built on the labelled mock, sharing its requests. | 2026-12-16 |
 | 14 | "can you add real data to the - BU Request Screen - Deal Approver screens instead of dummy data" | Both screens now read the live requests (read only) through the existing V2 service `ZFS_ST_BU_REQ_SRV`, which FS Sprint read with 31 rows on 2026-12-17 (the earlier failure above 1 row no longer shows). Submit, Resubmit, Approve and Send for correction are refused with a message until UI approval and SAP write approval. Documents are not in this service, so none are listed. | 2026-12-17 |
 | 15 | Status 03 is "Rejected" in SAP's ZFS_ST_T002 but "Sent For correction" in the app (the SAP program's wording). | Kept as "Sent For correction"; to be confirmed by the person at UI approval. | 2026-12-17 |
+| 16 | "Implement the FS Sprint Mid Office with live SAP data" (MO001 to MO006, SAP programs as the reference, no simulated confirmation, settlement or 360T submission, changes left uncommitted on `fsprint-jg`) | MO001 to MO004 read the live hedges of `ZFS_ST_SRV` (read only) and select them per program; every SAP action is shown unavailable with the missing operation; MO005 and MO006 show the missing SAP read service and no rows. Live row comparison with SAP pending the first relay run. | 2026-12-17 |
+| 17 | How it works still labels every step "Planned", including the four Mid Office screens now reading SAP. | Left as is this turn; to update with the person once the screens are approved. | 2026-12-17 |
+| 18 | SAP-side security found while reading the Mid Office programs: `ZCL_FS_ST_FWD_SETTLE` `check_auth` is hard-coded to one user; no AUTHORITY-CHECK in the M005, M007, M016, M017, SETTLE, 360T and MT300_NEW actions; four-eyes approval is off. | Open: for the SAP owners before any Mid Office write is wired. | 2026-12-17 |
+| 19 | MO005 and MO006 have no SAP read service (searched again 2026-12-17: no candidate). How to unblock them? | "Leave them blocked for now" (the other options were a new read-only RAP service, or the person supplies a service). | 2026-12-17 |
+| 20 | "Do it for only these 3 screens first": Send Request to 360T, Forward Deal Confirmation, Termination Confirmation | Scope of the first review is MO001, MO002 and MO003 (live read only, actions unavailable until SAP offers a verified write). MO004 (MO Monitor) is already built read only and left as is; MO005 and MO006 stay blocked. No further Mid Office work is started until these three are checked. | 2026-12-17 |
+| 21 | "Update the existing Send to 360T button on MO001 to match the test-mode Send behavior in SAP GUI program ZFS_ST_M003" (POST `ZFS_ST_BU_REQ_SRV/SendTo360t` with HedgeId, label "Send to 360T (Test)", "only for the sent to 360 t") | Wired and disabled: HedgeId (Edm.String, MaxLength 10) added to the function import in `ZCL_ZFS_ST_BU_REQ_MPC_EXT` (transport DS4K907546, active); the screen checks `$metadata` for it at run time. Still open: HedgeId seen in the active `$metadata` XML; the handler has no return entity set, so the live answer may not confirm status 05; the relay must pass the HedgeId query; retitle `fx-bu-request` in services.json when the write is approved. | 2026-12-17 |
+
+Standing instruction (2026-12-17): "Wait for my separate approval before enabling SAP writes or running a live POST." `SEND_360T_WRITE_APPROVED` stays false until then.
 
 Area code: TRM (agreed 2026-12-16). Transport DS4K907708, package ZFS_ST.
 
@@ -279,11 +318,23 @@ Pending (shown at UI approval): the BU Request Screen (FO001) lists the live req
 
 Pending (shown at UI approval): the Deal Approver (FO002) lists the same live requests (read only). Approve and Send for correction answer "Saving to SAP is not switched on yet" and change nothing, no e-mail goes to the requester; the live decision must call the SAP program's own logic after the SAP write approval. No documents are listed or opened.
 
-Pending (shown at UI approval): 19 of the 21 screens are still placeholders (name, ID, section and a note that the functionality comes in a later phase); only the BU Request Screen and the Deal Approver are functional. BU Request Confirmation, Deal Creation, Bank Settlement, Forward Error Correction, Termination and MTM follow in later turns; Mid Office and Reporting screens are outside this phase.
+Pending (shown at UI approval): Send Request to 360T (MO001) lists the live hedges, but "Send to 360T (Test)" stays disabled until the person approves the SAP Quality write. Even then it only calls `MarkAsSent` of ZFS_ST_SRV (status 02 to 05 in SAP); nothing is transmitted to 360T, because SAP has no real 360T connection. `MarkAsSent` raises literal texts, not ZFS_TRM_MSG messages.
+
+Pending (shown at UI approval): Forward Deal Confirmation (MO002) lists the live deals but cannot generate or match the MT300, confirm a deal or reject it to the Front Office: SAP offers these only as V2 function imports (`ZFS_ST_MT300_NEW_SRV`), not as a write service the app may call. The MT300 message itself is not compared on the screen.
+
+Pending (shown at UI approval): Termination Confirmation (MO003) lists the live terminated hedges but cannot confirm or reject a termination: SAP has no write service for it (the program uses SAP GUI and BAPI_FTR_FXT_SETTLE).
+
+Pending (shown at UI approval): Forward Settlement (MO005) and Forward Settlement Confirmation (MO006) show no records: SAP has no read service for the forward settlement data (ZFS_ST_FWD_CDS with utilisation, cancellation and rollover sums; linked deals and approval status), nor a create or settle service.
+
+Pending (shown at UI approval): the Mid Office screens have not yet been compared with SAP row by row; the first run through the relay checks the count and a sample per screen.
+
+Pending (shown at UI approval): 13 of the 21 screens are still placeholders (name, ID, section and a note that the functionality comes in a later phase): BU Request Confirmation, the six Back Office screens and the six Reporting screens.
 
 Fixed 2026-12-16: the console error "generated SAP stand-in failed: Module services.json needs an import attribute" is addressed in `FrontEnd/src/config/services.ts` (`with { type: 'json' }`); the next screen check confirms it.
 
 Standing instruction (2026-12-16): after every change to this app, the work is to be pushed to https://github.com/royston183/FS-Sprint-Project.git. The agent cannot run Git; the person pushes with FS Sprint's Push action or their own terminal. Collaborator to invite on GitHub: jenitagabriel (the invite is sent from the repo's Settings).
+
+Standing instruction (2026-12-17): Mid Office changes stay uncommitted and unpushed on branch `fsprint-jg` until the person commits them.
 
 ## Status history
 
@@ -301,4 +352,5 @@ Stand-alone, every line here is also added to the template's `docs/application-l
 - **Secrets:** come from the process environment (FS Sprint supplies them) or, when run stand-alone, from `.env.local`. Never write secrets into any other file.
 - **BU Request Screen code:** screen `FrontEnd/src/fx/screens/front-office/bu-request/`, rules and types `FrontEnd/src/fx/hedge/`, mock `FrontEnd/src/fx/mock/bu-request-mock.ts`. The SAP adapter replaces `buRequestService` in `fx/hedge/service.ts` once the service is published; the screen does not change. The live read is `FrontEnd/src/fx/sap/` (V2 adapter `bu-request-sap.ts`, services `sap-services.ts`); the unit tests use the mock directly; the e2e stand-in of the V2 service is `FrontEnd/tests/e2e/fx-sap-stub.ts`.
 - **Deal Approver code:** screen `FrontEnd/src/fx/screens/front-office/deal-approver/`, rules `fx/hedge/deal-approver-rules.ts`, service interface `fx/hedge/deal-approver-service.ts`, mock `fx/mock/deal-approver-mock.ts`. A SAP adapter replaces `dealApproverService` and must call the program's decision logic.
-- **Known limits:** 19 of 21 screens are placeholders; the BU Request Screen and the Deal Approver read live SAP requests but cannot save or decide yet (see Pending above); sign-in is a demonstration (user dropdown, password `demo`) checked in the browser, not production security; the route guard runs in the browser only.
+- **Mid Office code:** screens `FrontEnd/src/fx/screens/mid-office/<screen>/` on `shared/` (`HedgeWorklist.tsx`, `HedgeDisplay.tsx`, `MissingSource.tsx`, `use-mid-office-data.ts`); rules `fx/hedge/mid-office-rules.ts` (scope per program, tabs, filters, unavailable actions, missing sources); service `fx/hedge/mid-office-service.ts`; SAP read `fx/sap/mid-office-sap.ts`. Tests: `tests/unit/mid-office.test.ts`, `tests/e2e/fx-mid-office.spec.ts`, stand-in `stubMidOfficeService` in `tests/e2e/fx-sap-stub.ts`. A SAP action is wired by replacing its entry in `MO_ACTIONS` once SAP offers a write service and the person approves the SAP write.
+- **Known limits:** 13 of 21 screens are placeholders; the BU Request Screen and the Deal Approver read live SAP requests but cannot save or decide yet; MO001 to MO004 read live SAP hedges but no SAP action works (MO001's "Send to 360T (Test)" is wired, test mode only, and off until the SAP write is approved); MO005 and MO006 have no SAP read service and show no records (see Pending above); sign-in is a demonstration (user dropdown, password `demo`) checked in the browser, not production security; the route guard runs in the browser only.

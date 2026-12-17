@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { DEMO_PASSWORD } from '../support/demo';
-import { stubBuRequestService } from './fx-sap-stub';
+import { stubBuRequestService, stubMidOfficeService } from './fx-sap-stub';
 import { createRelayStub, RELAY_ORIGIN, SAP_ACCOUNT, type RelayStub } from './relay-stub';
 
 /** An FE + BE + DB application: its API calls cross the network, where a test can watch or fake them. */
@@ -42,6 +42,7 @@ export async function stubRelay(page: Page): Promise<RelayStub> {
     try { if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, JSON.stringify(account)); } catch { /* storage blocked */ }
   }, ['app-sap-account', SAP_ACCOUNT] as const);
   await stubBuRequestService(page);
+  await stubMidOfficeService(page);
   return stub;
 }
 
