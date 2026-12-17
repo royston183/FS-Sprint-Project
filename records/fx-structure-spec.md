@@ -71,7 +71,7 @@ Each screen is analysed from its SAP program and dependent objects (read through
 ### SAP source read (module pool, transaction ZFS_ST_M001, package ZFS_ST)
 
 - `ZFS_ST_M001` (INCLUDE TOP, F01), `ZFS_ST_M001_TOP` (constants, types), `ZFS_ST_M001_F01` (forms). UI is an HTML viewer fed by JSON, SAPEVENT actions BU_SUBMIT, BU_REFRESH, BU_BACK, BU_DMS_VIEW, BU_DMS_DOWNLOAD (the SMW0 HTML template `ZFS_ST_BU_REQUEST` is not readable through ADT, so the layout follows the supplied FD Requests design `.fs-sprint/inputs/reference.html`).
-- Web API twin of the same data: OData V2 service `ZFS_ST_BU_REQ_SRV` (class `ZCL_ZFS_ST_BU_REQ_DPC_EXT`): HEDGESet create/update with the same validations, function import SendTo360T. Not used by the app (read of 200 rows returns HTTP 500, V2 is read only in the template); its validation texts are the reference for the app's checks.
+- Web API twin of the same data: OData V2 service `ZFS_ST_BU_REQ_SRV` (class `ZCL_ZFS_ST_BU_REQ_DPC_EXT`): HEDGESet create/update with the same validations, function import SendTo360t. The app reads HEDGESet (FO001, FO002); MO001 no longer uses SendTo360t (it calls MarkAsSent of ZFS_ST_SRV, see the MO001 section); its validation texts are the reference for the app's checks.
 
 ### SAP-to-web mapping
 
@@ -152,3 +152,83 @@ Module `fx-deal-approver` (custom page): the display and the decision are both p
 - Not available in the mock: the e-mail to the requester (the screen says so), PDF view and download (SAP document store).
 
 Tests: `tests/unit/deal-approver-rules.test.ts`, `tests/e2e/fx-deal-approver.spec.ts`.
+
+# Mid Office (MO001 to MO006), live SAP read (2026-12-17)
+
+Request: "Implement the FS Sprint Mid Office with live SAP data". The SAP ABAP programs decide which records show, which fields and which actions.
+
+## Shared design (all Mid Office screens)
+
+- Data: one read of the existing OData V2 service `ZFS_ST_SRV`, entity set `ZFS_ST_360TSet` (bound to ZFS_ST_T001), service key `fx-mid-office` in `FrontEnd/src/config/services.json`, through the same relay and SAP account as the BU Request Screen. The service ignores `$top`, `$filter` and `$orderby` and answers every hedge (212 rows read by FS Sprint on 2026-12-17), so each screen applies its program's selection in the browser (`fx/hedge/mid-office-rules.ts`, `MO_SCOPE`). V2 is read only: no screen writes.
+- Code: SAP adapter `fx/sap/mid-office-sap.ts` (`toHedge`, `readHedges`); service door `fx/hedge/mid-office-service.ts` (SAP only, no mock); rules `fx/hedge/mid-office-rules.ts` (scope, tabs, filters, status texts and tones, unavailable actions, missing sources); screens `fx/screens/mid-office/<slug>/index.tsx` over the shared `fx/screens/mid-office/shared/` (`HedgeWorklist`, `HedgeDisplay`, `MissingSource`, `use-mid-office-data`).
+- Records are matched across screens by hedge ID; a deal is identified by Company Code + Financial Transaction (Zrfha). Financial Transaction shows as the template's transaction link (TransactionModal) inside the worklists.
+- Fields used from `ZFS_ST_360TSet`: ZhedgeId, Zstatus, Zbu, Zbukrs, ZbookingDate, ZvalueDate, Zamount, Zcurrency1, Zcurrency2, ZbuySell, ZspotRate, ZswapRate, ZfwdRate, Zrfha (ALPHA, trimmed), Zbp, ZbpName, Zremark, Zcruser, Zdcrdat, Ztcrtim, Zupuser, Zdupdat, Ztuptim.
+- Status texts (ZFS_ST_T002, SAP's spelling): 01 Request Created, 02 Request Confirmed, 03 Sent For correction, 05 Sent to 360T, 06 Sent for Deal Creation, 07 Forward Deal Created, 08 MT300 Sent to bank, 09 MT300 Recieved From Bank, 10 Deal Confirmed, 11 Sent For correction, 12 MT300 Incorrect, 13 MT300 Sent to bank (CNC), 14 Deal Terminated, 15 Deal Termination Confirmed, 16 Deal Netting; an unlisted code shows as "Status <code>". Tones: green 02, 10, 15; red 03, 11, 12; neutral 16; amber otherwise.
+- Every worklist: header (title, screen ID, SAP program, Back to Home), note "Live SAP data (read only).", read error as an alert, KPI row, status tabs where the program has them, toolbar (Search over hedge ID, deal, business unit, company code, counterparty, currencies and status; the screen's filters; Clear; Refresh), the program's SAP actions as disabled buttons with the missing operation written under them, table (Hedge ID link, the screen's columns, "Display"), loading, empty and "no match" rows, "Showing n of m hedges".
+- Validation: a From date after its To date → "Booking Date from must not be after Booking Date to." / "Value Date from must not be after Value Date to." and no rows.
+- Currency filter matches Curr1 or Curr2 (as ZFS_ST_M003). Trade Value is shown in Curr1 (Zamount is held in Curr1 on ZFS_ST_T001).
+
+### How records open (reason)
+
+All four worklists (MO001 to MO004): the hedge display is a pop-up (`?open=<hedge id>`, `opens`: open popup; no create). About 15 read-only fields, no tabs, items or attachments: a quick look at one hedge, the list stays behind it. The pop-up links to the Mid Office screen that works on the hedge now when that is another screen. Financial Transaction links open the template's TransactionModal.
+
+## MO001 Send Request to 360T = ZFS_ST_M003 (route `/mid-office/send-request-360t`)
+
+- Selection: ZSTATUS = 02, sorted by Value Date, then hedge ID.
+- KPIs: Ready to send (no deal number), Already has a deal number, Value date passed (before the local date).
+- Filters: Company Code, Business Unit, Currency (Curr1 or Curr2), Booking Date from/to, Value Date from/to.
+- Columns: Company Code, Business Unit, Booking Date, Value Date, Curr1 / Curr2, Buy / Sell, Trade Value, Spot Rate, Created.
+- Action "Send to 360T (Test)" (2026-12-17, only ZFS_ST_SRV): changes only the selected hedge's SAP status from 02 to 05; nothing is transmitted to 360T. The worklist read stays GET `ZFS_ST_SRV/ZFS_ST_360TSet`.
+  - Call: OData V2 POST function import `ZFS_ST_SRV/MarkAsSent?HedgeId='<ZhedgeId>'&sap-client=100` (service key `fx-mid-office`) through the same relay, session and CSRF handling (`FrontEnd/src/fx/sap/mid-office-sap.ts` `markAsSent`). The parameter sits in the path's query part, because the core client's query options accept `$` options only.
+  - SAP side: `ZCL_ZFS_ST_MPC_EXT` DEFINE declares MarkAsSent (POST, HedgeId Edm.String MaxLength 10, ABAP field ZHEDGE_ID, returns one ZFS_ST_360T of ZFS_ST_360TSet). `ZCL_ZFS_ST_DPC_EXT` execute_action → `mark_as_sent`, the same checks as `ZCL_ZFS_ST_BU_REQ_DPC_EXT`: ALPHA input, ENQUEUE_E_TABLE on ZFS_ST_T001, status 02 and no deal, AUTHORITY-CHECK F_BKPF_BUK (ACTVT 02), amount > 0, company code, two different currencies, BUY/SELL, booking and value dates; UPDATE status 05 with changed by/on/at, guarded on status 02 and no deal; COMMIT WORK AND WAIT; DEQUEUE; re-read; success message in `sap-message`. Transport DS4K907546. Its messages are literal texts, shown as SAP sends them ("Parameter HedgeId is required", "Hedge <id> is locked or the lock could not be obtained", "Hedge <id> does not exist", "Hedge <id> changed or already has a deal; refresh and review", "No change authorization for company code <bukrs>", "Required hedge details are missing or invalid", "Status update failed; refresh and review").
+  - The screen reads the `$metadata` of ZFS_ST_SRV and shows whether SAP declares MarkAsSent with HedgeId.
+  - Selection: one hedge, by a radio button per row. A row that SAP would refuse has its radio disabled, with the reason (`send360tProblem`): not status 02, has a deal number, no company code, Trade Value not above 0, Curr1 equal Curr2 or missing, Buy / Sell not BUY or SELL, Booking or Value Date missing.
+  - Button rule (`send360tBlocker`, first reason wins, shown under the button): pending → SAP write not approved (`SEND_360T_WRITE_APPROVED`, false) → $metadata not readable → $metadata still loading → HedgeId not declared → no hedge selected → the hedge's own problem.
+  - Pending: "Sending…", button disabled, a second click sends nothing.
+  - Success: only when SAP returns the hedge with status 05. The screen shows "Hedge <id> moved to status 05 Sent to 360T. Test only. No request was transmitted to 360T." and SAP's message, removes that hedge from the list at once (and clears the selection), then reads the list again. Any other answer is an error ("SAP did not confirm that hedge <id> moved to status 05…").
+  - Refusal: SAP's message in an alert; the hedge stays selected and in the list.
+  - opens: the hedge display stays a pop-up (a quick look at one record); the Send is an inline action on the list, no pop-up.
+
+## MO002 Forward Deal Confirmation = ZFS_ST_M005 (route `/mid-office/forward-deal-confirmation`)
+
+- Selection: ZSTATUS 07 to 12 with a deal number, by Company Code and deal.
+- Tabs: Deal created (07, opens here), MT300 sent (08), MT300 received (09), Confirmed (10), Correction (11, 12), All.
+- KPIs: Waiting for MT300 (07), With the bank (08, 09), Confirmed (10), Needs correction (11, 12).
+- Columns: Status, Company Code, Financial Transaction, Business Unit, Counterparty, Value Date, Curr1 / Curr2, Buy / Sell, Trade Value, Forward Rate, Last changed.
+- Actions "Generate MT300", "Check bank status", "Confirm deal", "Reject to Front Office", "Send back to bank": unavailable. They exist only as function imports of the V2 service ZFS_ST_MT300_NEW_SRV. Missing: an OData V4 (RAP) write service with these actions. The MT300 field comparison (FieldSet, CompareFieldSet, IssueSet, filtered by HedgeId) is not shown yet.
+
+## MO003 Termination Confirmation = ZFS_ST_M017 (route `/mid-office/termination-confirmation`)
+
+- Selection: ZSTATUS = 14, by Company Code and deal.
+- KPIs: Waiting for confirmation, Value date passed.
+- Columns: Company Code, Financial Transaction, Business Unit, Counterparty, Value Date, Curr1 / Curr2, Buy / Sell, Trade Value, Forward Rate, Last changed.
+- Actions "Confirm termination", "Reject termination": unavailable. SAP GUI only (Confirm settles with BAPI_FTR_FXT_SETTLE). Missing: a write service.
+
+## MO004 MO Monitor = ZFS_ST_M016 (route `/mid-office/mo-monitor`)
+
+- Selection: every hedge with a deal number, any status, by Company Code and deal. Read only: no actions.
+- Tabs: All (opens here), In execution (05, 06), In confirmation (07, 08, 09, 13), Confirmed (10), Exceptions (03, 11, 12), Terminated (14, 15), Other (01, 02, 16).
+- KPIs: Deals, In confirmation, Confirmed, Exceptions.
+- Columns: Status, Company Code, Financial Transaction, Business Unit, Counterparty, Booking Date, Value Date, Curr1 / Curr2, Buy / Sell, Trade Value, Last changed.
+
+## MO005 Forward Settlement = ZFS_ST_M031 (route `/mid-office/forward-settlement`), blocked
+
+- The program (class ZCL_FS_ST_FWD_SETTLE) lists forward deals of ZFS_ST_FWD_CDS (product type 40A, transaction types 400, 500, 700; statuses 03, 05, 06, 07, 09, 10) with the available balance after utilisation (ZFS_TRMT007), cancellation (ZFS_TRMT008) and rollover (ZFS_TRMT010); actions Early Delivery, Premature Cash Settlement, Rollover create deals with BAPI_FTR_FXT_CREATE.
+- No OData read exists: ZFS_ST_FWD_PCR_SRV only creates (reading answers HTTP 501). The screen names what is missing and shows no rows (no sample data).
+
+## MO006 Forward Settlement Confirmation = ZFS_ST_M007 (route `/mid-office/forward-settlement-confirmation`), blocked
+
+- The program lists forward deals of ZFS_ST_FWD_CDS (40A; 400, 500, 700; statuses 03, 05, 06, 07, 09, 10, 17) with linked utilisation, cancellation and rollover deals and the approval status of ZFS_NY_TRMT006; Approve / Approve linked settle with BAPI_FTR_SETTLE (→ 06), Reject / Reject linked delete the lifecycle rows (→ 07), Execute operation creates with BAPI_FTR_FXT_CREATE. HTML page with SAPEVENT handlers.
+- No OData read works: ZFS_ST_SETTLE_SRV ends in HTTP 500 SYNTAX_ERROR. Open point: the program reads ZFS_TRMT007/008/010 but writes ZFS_VISTA_T008/9/10. The screen names what is missing and shows no rows.
+
+## Roles
+
+Mid Office only (registry `canOpen`); Front and Back Office users get the unauthorised page, unchanged.
+
+## Security findings in the SAP programs (for the SAP owner)
+
+- ZCL_FS_ST_FWD_SETTLE `check_auth` is hard-coded to one user.
+- No AUTHORITY-CHECK in the actions of ZFS_ST_M005, M007, M016, M017, the SETTLE, 360T and MT300_NEW services.
+- Four-eyes approval is switched off in the settlement flow.
+
+Tests: `tests/unit/mid-office.test.ts`, `tests/e2e/fx-mid-office.spec.ts` (stand-in `stubMidOfficeService` in `tests/e2e/fx-sap-stub.ts`).
