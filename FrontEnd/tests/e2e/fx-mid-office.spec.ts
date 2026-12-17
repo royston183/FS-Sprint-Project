@@ -66,20 +66,14 @@ test('Send Request to 360T lists the confirmed requests, filters them and opens 
   await expect(page).toHaveURL(/\/mid-office\/send-request-360t$/);
 });
 
-test('Send to 360T (Test) stays off until the SAP write is approved, the other SAP actions are unavailable, and nothing is sent', async ({ page }) => {
+test('the SAP actions are shown as unavailable with the missing operation, and nothing is sent', async ({ page }) => {
   const writes: string[] = [];
   page.on('request', r => { if (r.method() !== 'GET' && r.method() !== 'OPTIONS' && r.url().includes('/sap/')) writes.push(r.url()); });
   await page.goto('/mid-office/send-request-360t');
   await expect(rows(page)).toHaveCount(2);
-  const send = page.getByRole('button', { name: 'Send to 360T (Test)' });
-  await expect(send).toBeDisabled();
-  await expect(page.getByText('enabled only after you approve the SAP Quality write', { exact: false })).toBeVisible();
-  // The stand-in's $metadata of ZFS_ST_SRV declares MarkAsSent with HedgeId, as SAP does; the screen reads it and says so.
-  await expect(page.getByText('The $metadata of ZFS_ST_SRV declares MarkAsSent with HedgeId (Edm.String, MaxLength 10)', { exact: false })).toBeVisible();
-  await expect(page.getByText('transmits nothing to 360T', { exact: false })).toBeVisible();
-  await page.getByRole('radio', { name: 'Select hedge 0000000101' }).check();
-  await expect(page.getByText('Selected: hedge 0000000101')).toBeVisible();
-  await expect(send).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Send to 360T' })).toBeDisabled();
+  await expect(page.getByText('Missing: a write service that submits a hedge to 360T', { exact: false })).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
 
   await page.goto('/mid-office/forward-deal-confirmation');
   await expect(rows(page)).toHaveCount(1);

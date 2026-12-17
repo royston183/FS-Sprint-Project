@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { serviceUrl } from '@core/sap/odata';
 import {
   checkFilter, distinct, hedgesFor, inScope, inTab, matchesFilter, MO_ACTIONS, MO_MISSING, MO_TABS, moStatusText, moTone,
-  screenOf, send360tBlocker, send360tProblem, SEND_360T_NOT_EXPOSED, SEND_360T_WRITE_APPROVED, SEND_360T_WRITE_OFF,
-  valueDatePassed, type MoHedge
+  screenOf, valueDatePassed, type MoHedge
 } from '@/fx/hedge/mid-office-rules';
-import { MARK_AS_SENT_OPERATION, markAsSent, markAsSentSupportOf, readHedges, readMarkAsSentSupport, toHedge } from '@/fx/sap/mid-office-sap';
+import { readHedges, toHedge } from '@/fx/sap/mid-office-sap';
 
 // SAP is answered by a stand-in: no relay, no SAP account, nothing leaves the test.
 const sap = vi.hoisted(() => ({ request: vi.fn() }));
@@ -118,10 +116,10 @@ describe('filters', () => {
 });
 
 describe('SAP actions and missing sources', () => {
-  it('names the missing SAP operation for each unavailable action; MO001 has its own Send to 360T (Test)', () => {
-    expect(MO_ACTIONS.MO001).toEqual([]);
+  it('names the missing SAP operation for each unavailable action, Send to 360T included', () => {
+    expect(MO_ACTIONS.MO001.map(a => a.label)).toEqual(['Send to 360T']);
     expect(MO_ACTIONS.MO004).toEqual([]);
-    for (const a of [...MO_ACTIONS.MO002, ...MO_ACTIONS.MO003]) expect(a.reason).toContain('Missing:');
+    for (const a of [...MO_ACTIONS.MO001, ...MO_ACTIONS.MO002, ...MO_ACTIONS.MO003]) expect(a.reason).toContain('Missing:');
     expect(MO_MISSING.MO005.needed.length).toBeGreaterThan(0);
     expect(MO_MISSING.MO006.needed.length).toBeGreaterThan(0);
   });
@@ -130,10 +128,11 @@ describe('SAP actions and missing sources', () => {
 describe('reading the hedges from SAP', () => {
   beforeEach(() => sap.request.mockReset());
 
-  it('reads every row of ZFS_ST_360TSet as JSON and drops rows without a hedge ID', async () => {
+  it('reads every row of ZFS_ST_360TSet (fx-mid-office) as JSON and drops rows without a hedge ID', async () => {
     sap.request.mockResolvedValue({ status: 200, text: JSON.stringify({ d: { results: [{ ZhedgeId: '0000000300', Zstatus: '02' }, { ZhedgeId: '' }] } }) });
     const rows = await readHedges();
     expect(rows.map(r => r.id)).toEqual(['0000000300']);
+    expect(sap.request.mock.calls[0][2]).toEqual({ key: 'fx-mid-office' });
     expect(sap.request.mock.calls[0][3]).toMatchObject({ path: 'ZFS_ST_360TSet', query: '%24format=json' });
   });
 
@@ -157,98 +156,5 @@ describe('reading the hedges from SAP', () => {
   it('passes a failed relay call on', async () => {
     sap.request.mockRejectedValue(new Error('The SAP relay could not be reached.'));
     await expect(readHedges()).rejects.toThrow('The SAP relay could not be reached.');
-  });
-});
-
-describe('Send to 360T (Test): who may be sent and when the button is enabled', () => {
-  const ok = hedge({ id: '0000000101' });
-  const state = { approved: true, exposed: true, metadataError: '', selected: ok, pending: false };
-
-  it('the SAP write is off until it is approved', () => {
-    expect(SEND_360T_WRITE_APPROVED).toBe(false);
-    expect(send360tBlocker({ ...state, approved: false })).toBe(SEND_360T_WRITE_OFF);
-  });
-
-  it('mirrors the checks of the SAP handler for one hedge', () => {
-    expect(send360tProblem(ok)).toBe('');
-    expect(send360tProblem(hedge({ status: '05' }))).toContain('not in status 02');
-    expect(send360tProblem(hedge({ rfha: '100000001' }))).toContain('already has deal number');
-    expect(send360tProblem(hedge({ bukrs: '' }))).toContain('no company code');
-    expect(send360tProblem(hedge({ amount: '0.00' }))).toContain('no trade value');
-    expect(send360tProblem(hedge({ currency2: 'USD' }))).toContain('two different currencies');
-    expect(send360tProblem(hedge({ buySell: '' }))).toContain('neither BUY nor SELL');
-    expect(send360tProblem(hedge({ valueDate: '' }))).toContain('value date');
-  });
-
-  it('is enabled only for one eligible selected hedge, with HedgeId in $metadata and no request pending', () => {
-    expect(send360tBlocker(state)).toBe('');
-    expect(send360tBlocker({ ...state, pending: true })).toContain('Sending');
-    expect(send360tBlocker({ ...state, exposed: null })).toContain('Checking the $metadata');
-    expect(send360tBlocker({ ...state, exposed: false })).toBe(SEND_360T_NOT_EXPOSED);
-    expect(send360tBlocker({ ...state, metadataError: 'The $metadata of ZFS_ST_SRV could not be read.' })).toContain('could not be read');
-    expect(send360tBlocker({ ...state, selected: null })).toBe('Select one hedge to send.');
-    expect(send360tBlocker({ ...state, selected: hedge({ rfha: '100000001' }) })).toContain('already has deal number');
-  });
-});
-
-describe('Send to 360T (Test): the SAP request', () => {
-  beforeEach(() => sap.request.mockReset());
-  const fi = (inner: string) => `<EntityContainer Name="ZFS_ST_SRV_Entities">${inner}<FunctionImport Name="Other" m:HttpMethod="GET"><Parameter Name="HedgeId" Type="Edm.String" Mode="In"/></FunctionImport></EntityContainer>`;
-
-  it('reads MarkAsSent and its HedgeId parameter from $metadata', () => {
-    expect(markAsSentSupportOf(fi('<FunctionImport Name="MarkAsSent" ReturnType="ZFS_ST_SRV.ZFS_ST_360T" EntitySet="ZFS_ST_360TSet" m:HttpMethod="POST"><Parameter Name="HedgeId" Type="Edm.String" Mode="In" MaxLength="10"/></FunctionImport>')))
-      .toEqual({ operation: true, hedgeId: true, maxLength: '10' });
-    // Without parameters: another function import's HedgeId does not count.
-    expect(markAsSentSupportOf(fi('<FunctionImport Name="MarkAsSent" ReturnType="ZFS_ST_SRV.ZFS_ST_360T" m:HttpMethod="POST"/>')))
-      .toEqual({ operation: true, hedgeId: false, maxLength: '' });
-    // The old function import of ZFS_ST_BU_REQ_SRV is not MarkAsSent.
-    expect(markAsSentSupportOf(fi('<FunctionImport Name="SendTo360t" m:HttpMethod="POST"><Parameter Name="HedgeId" Type="Edm.String" Mode="In"/></FunctionImport>')))
-      .toEqual({ operation: false, hedgeId: false, maxLength: '' });
-    expect(markAsSentSupportOf(fi(''))).toEqual({ operation: false, hedgeId: false, maxLength: '' });
-  });
-
-  it('reads the $metadata of ZFS_ST_SRV (fx-mid-office) with a GET', async () => {
-    sap.request.mockResolvedValue({ status: 200, text: fi('') });
-    await expect(readMarkAsSentSupport()).resolves.toEqual({ operation: false, hedgeId: false, maxLength: '' });
-    expect(sap.request.mock.calls[0][2]).toEqual({ key: 'fx-mid-office' });
-    expect(sap.request.mock.calls[0][3]).toEqual({ path: '$metadata' });
-  });
-
-  it('POSTs MarkAsSent with HedgeId to ZFS_ST_SRV and returns the hedge in status 05 with SAP’s message', async () => {
-    sap.request.mockResolvedValue({
-      status: 200,
-      headers: new Headers({ 'sap-message': JSON.stringify({ message: 'Hedge 0000000101: status 02 to 05. Nothing was transmitted to 360T.' }) }),
-      text: JSON.stringify({ d: { ZhedgeId: '0000000101', Zstatus: '05', Zbukrs: '9990' } })
-    });
-    const done = await markAsSent('0000000101');
-    expect(done.hedge).toMatchObject({ id: '0000000101', status: '05', statusText: 'Sent to 360T' });
-    expect(done.message).toContain('status 02 to 05');
-    expect(sap.request).toHaveBeenCalledTimes(1);
-    expect(sap.request.mock.calls[0][2]).toEqual({ key: 'fx-mid-office' });
-    expect(sap.request.mock.calls[0][3]).toEqual({ method: 'POST', path: `${MARK_AS_SENT_OPERATION}?HedgeId=%270000000101%27` });
-    expect(MARK_AS_SENT_OPERATION).toBe('MarkAsSent');
-    // The core client keeps the parameter and adds sap-client.
-    expect(serviceUrl('https://sap.test/sap/opu/odata/sap/ZFS_ST_SRV/', sap.request.mock.calls[0][3].path, undefined, '100').search)
-      .toBe('?HedgeId=%270000000101%27&sap-client=100');
-  });
-
-  it("passes SAP's refusal on", async () => {
-    sap.request.mockResolvedValue({ status: 400, headers: new Headers(), text: JSON.stringify({ error: { code: 'SY/530', message: { lang: 'en', value: 'No change authorization for company code 9990' } } }) });
-    await expect(markAsSent('0000000101')).rejects.toThrow('SAP did not mark hedge 0000000101 as sent. No change authorization for company code 9990');
-  });
-
-  it('refuses an answer that does not show the hedge in status 05', async () => {
-    sap.request.mockResolvedValue({ status: 200, headers: new Headers(), text: JSON.stringify({ d: { ZhedgeId: '0000000101', Zstatus: '02' } }) });
-    await expect(markAsSent('0000000101')).rejects.toThrow('SAP did not confirm that hedge 0000000101 moved to status 05.');
-    sap.request.mockResolvedValue({ status: 200, headers: new Headers(), text: JSON.stringify({ d: { ZhedgeId: '0000000102', Zstatus: '05' } }) });
-    await expect(markAsSent('0000000101')).rejects.toThrow('SAP did not confirm that hedge 0000000101 moved to status 05.');
-    sap.request.mockResolvedValue({ status: 204, headers: new Headers(), text: '' });
-    await expect(markAsSent('0000000101')).rejects.toThrow('without JSON');
-  });
-
-  it('sends nothing for an empty or too long hedge ID', async () => {
-    await expect(markAsSent(' ')).rejects.toThrow('at most 10 characters');
-    await expect(markAsSent('00000001011')).rejects.toThrow('at most 10 characters');
-    expect(sap.request).not.toHaveBeenCalled();
   });
 });

@@ -30,17 +30,16 @@ export const HEDGE_ROWS = [
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
 
-/** A short $metadata of ZFS_ST_BU_REQ_SRV with its SendTo360t function import (MO001 no longer uses it: see MID_OFFICE_METADATA). */
+/** A short $metadata of ZFS_ST_BU_REQ_SRV: its entity set, as SAP declares it. */
 export const BU_REQUEST_METADATA = `<?xml version="1.0" encoding="utf-8"?>
 <edmx:Edmx Version="1.0" xmlns:edmx="http://schemas.microsoft.com/ado/2007/06/edmx" xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata"><edmx:DataServices m:DataServiceVersion="2.0">
 <Schema Namespace="ZFS_ST_BU_REQ_SRV" xmlns="http://schemas.microsoft.com/ado/2008/09/edm"><EntityContainer Name="ZFS_ST_BU_REQ_SRV_Entities" m:IsDefaultEntityContainer="true">
 <EntitySet Name="HEDGESet" EntityType="ZFS_ST_BU_REQ_SRV.HEDGE"/>
-<FunctionImport Name="SendTo360t" ReturnType="ZFS_ST_BU_REQ_SRV.HEDGE" m:HttpMethod="POST"><Parameter Name="HedgeId" Type="Edm.String" Mode="In" MaxLength="10"/></FunctionImport>
 </EntityContainer></Schema></edmx:DataServices></edmx:Edmx>`;
 
 /**
  * Answers the V2 service on the relay origin from HEDGE_ROWS, and its $metadata. Registered after the relay stub, so it
- * wins for this path. Reads only: a POST (such as SendTo360t) is refused, so no test can send a hedge.
+ * wins for this path. Reads only: a POST is refused, so no test can send a hedge.
  */
 export async function stubBuRequestService(page: Page): Promise<void> {
   await page.route(`${RELAY_ORIGIN}/sap/opu/odata/sap/ZFS_ST_BU_REQ_SRV/**`, async route => {
@@ -76,17 +75,16 @@ export const MO_HEDGE_ROWS = [
   moHedge('0000000107', '01', {})
 ];
 
-/** The part of the $metadata of ZFS_ST_SRV that MO001 checks: MarkAsSent with its HedgeId parameter, as SAP declares it. */
+/** A short $metadata of ZFS_ST_SRV: the entity set the Mid Office screens read, as SAP declares it. */
 export const MID_OFFICE_METADATA = `<?xml version="1.0" encoding="utf-8"?>
 <edmx:Edmx Version="1.0" xmlns:edmx="http://schemas.microsoft.com/ado/2007/06/edmx" xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata"><edmx:DataServices m:DataServiceVersion="2.0">
 <Schema Namespace="ZFS_ST_SRV" xmlns="http://schemas.microsoft.com/ado/2008/09/edm"><EntityContainer Name="ZFS_ST_SRV_Entities" m:IsDefaultEntityContainer="true">
 <EntitySet Name="ZFS_ST_360TSet" EntityType="ZFS_ST_SRV.ZFS_ST_360T"/>
-<FunctionImport Name="MarkAsSent" ReturnType="ZFS_ST_SRV.ZFS_ST_360T" EntitySet="ZFS_ST_360TSet" m:HttpMethod="POST"><Parameter Name="HedgeId" Type="Edm.String" Mode="In" MaxLength="10"/></FunctionImport>
 </EntityContainer></Schema></edmx:DataServices></edmx:Edmx>`;
 
 /**
- * Answers ZFS_ST_SRV on the relay origin from MO_HEDGE_ROWS, and its $metadata. Reads only: a POST (such as MarkAsSent)
- * is refused, so no test can change a hedge's status or confirm a deal.
+ * Answers ZFS_ST_SRV on the relay origin from MO_HEDGE_ROWS, and its $metadata. Reads only: a POST is refused, so no
+ * test can change a hedge's status or confirm a deal.
  */
 export async function stubMidOfficeService(page: Page): Promise<void> {
   await page.route(`${RELAY_ORIGIN}/sap/opu/odata/sap/ZFS_ST_SRV/**`, async route => {

@@ -71,7 +71,7 @@ Each screen is analysed from its SAP program and dependent objects (read through
 ### SAP source read (module pool, transaction ZFS_ST_M001, package ZFS_ST)
 
 - `ZFS_ST_M001` (INCLUDE TOP, F01), `ZFS_ST_M001_TOP` (constants, types), `ZFS_ST_M001_F01` (forms). UI is an HTML viewer fed by JSON, SAPEVENT actions BU_SUBMIT, BU_REFRESH, BU_BACK, BU_DMS_VIEW, BU_DMS_DOWNLOAD (the SMW0 HTML template `ZFS_ST_BU_REQUEST` is not readable through ADT, so the layout follows the supplied FD Requests design `.fs-sprint/inputs/reference.html`).
-- Web API twin of the same data: OData V2 service `ZFS_ST_BU_REQ_SRV` (class `ZCL_ZFS_ST_BU_REQ_DPC_EXT`): HEDGESet create/update with the same validations, function import SendTo360t. The app reads HEDGESet (FO001, FO002); MO001 no longer uses SendTo360t (it calls MarkAsSent of ZFS_ST_SRV, see the MO001 section); its validation texts are the reference for the app's checks.
+- Web API twin of the same data: OData V2 service `ZFS_ST_BU_REQ_SRV` (class `ZCL_ZFS_ST_BU_REQ_DPC_EXT`): HEDGESet create/update with the same validations, function import SendTo360t. The app reads HEDGESet (FO001, FO002) and calls no function import; its validation texts are the reference for the app's checks.
 
 ### SAP-to-web mapping
 
@@ -178,16 +178,9 @@ All four worklists (MO001 to MO004): the hedge display is a pop-up (`?open=<hedg
 - KPIs: Ready to send (no deal number), Already has a deal number, Value date passed (before the local date).
 - Filters: Company Code, Business Unit, Currency (Curr1 or Curr2), Booking Date from/to, Value Date from/to.
 - Columns: Company Code, Business Unit, Booking Date, Value Date, Curr1 / Curr2, Buy / Sell, Trade Value, Spot Rate, Created.
-- Action "Send to 360T (Test)" (2026-12-17, only ZFS_ST_SRV): changes only the selected hedge's SAP status from 02 to 05; nothing is transmitted to 360T. The worklist read stays GET `ZFS_ST_SRV/ZFS_ST_360TSet`.
-  - Call: OData V2 POST function import `ZFS_ST_SRV/MarkAsSent?HedgeId='<ZhedgeId>'&sap-client=100` (service key `fx-mid-office`) through the same relay, session and CSRF handling (`FrontEnd/src/fx/sap/mid-office-sap.ts` `markAsSent`). The parameter sits in the path's query part, because the core client's query options accept `$` options only.
-  - SAP side: `ZCL_ZFS_ST_MPC_EXT` DEFINE declares MarkAsSent (POST, HedgeId Edm.String MaxLength 10, ABAP field ZHEDGE_ID, returns one ZFS_ST_360T of ZFS_ST_360TSet). `ZCL_ZFS_ST_DPC_EXT` execute_action → `mark_as_sent`, the same checks as `ZCL_ZFS_ST_BU_REQ_DPC_EXT`: ALPHA input, ENQUEUE_E_TABLE on ZFS_ST_T001, status 02 and no deal, AUTHORITY-CHECK F_BKPF_BUK (ACTVT 02), amount > 0, company code, two different currencies, BUY/SELL, booking and value dates; UPDATE status 05 with changed by/on/at, guarded on status 02 and no deal; COMMIT WORK AND WAIT; DEQUEUE; re-read; success message in `sap-message`. Transport DS4K907546. Its messages are literal texts, shown as SAP sends them ("Parameter HedgeId is required", "Hedge <id> is locked or the lock could not be obtained", "Hedge <id> does not exist", "Hedge <id> changed or already has a deal; refresh and review", "No change authorization for company code <bukrs>", "Required hedge details are missing or invalid", "Status update failed; refresh and review").
-  - The screen reads the `$metadata` of ZFS_ST_SRV and shows whether SAP declares MarkAsSent with HedgeId.
-  - Selection: one hedge, by a radio button per row. A row that SAP would refuse has its radio disabled, with the reason (`send360tProblem`): not status 02, has a deal number, no company code, Trade Value not above 0, Curr1 equal Curr2 or missing, Buy / Sell not BUY or SELL, Booking or Value Date missing.
-  - Button rule (`send360tBlocker`, first reason wins, shown under the button): pending → SAP write not approved (`SEND_360T_WRITE_APPROVED`, false) → $metadata not readable → $metadata still loading → HedgeId not declared → no hedge selected → the hedge's own problem.
-  - Pending: "Sending…", button disabled, a second click sends nothing.
-  - Success: only when SAP returns the hedge with status 05. The screen shows "Hedge <id> moved to status 05 Sent to 360T. Test only. No request was transmitted to 360T." and SAP's message, removes that hedge from the list at once (and clears the selection), then reads the list again. Any other answer is an error ("SAP did not confirm that hedge <id> moved to status 05…").
-  - Refusal: SAP's message in an alert; the hedge stays selected and in the list.
-  - opens: the hedge display stays a pop-up (a quick look at one record); the Send is an inline action on the list, no pop-up.
+- Action "Send to 360T": shown disabled, as unavailable (`MO_ACTIONS.MO001`). ZFS_ST_M003 sends from the SAP GUI only. Missing: a write service that submits a hedge to 360T and moves it from status 02 to 05; SAP writes only after the screens and the SAP write are approved. No selection column: the list is read only.
+- History: a test-mode Send through a MarkAsSent function import on ZFS_ST_SRV was built and then reverted on 2026-12-17 at the person's request (SAP classes and app); see the worklog.
+- opens: the hedge display is a pop-up (a quick look at one record).
 
 ## MO002 Forward Deal Confirmation = ZFS_ST_M005 (route `/mid-office/forward-deal-confirmation`)
 

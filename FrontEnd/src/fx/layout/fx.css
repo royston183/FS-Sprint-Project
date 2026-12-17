@@ -120,10 +120,6 @@
 .fx-inline-error{margin:0 14px 12px}
 .fx-action-reason{padding:6px 14px 0}
 .fx-action-reason:last-of-type{padding-bottom:8px}
-/* MO001 Send to 360T (Test): the outcome of the one SAP call. */
-.fx-send-done{margin:8px 14px;padding:9px 12px;border-radius:8px;background:rgba(46,160,90,.1);border:1px solid rgba(46,160,90,.35);color:var(--ink);font-size:12.5px;font-weight:600}
-.fx-send-done .fx-sub{display:block;font-weight:400;margin-top:2px}
-.fx-send-error{margin:8px 14px}
 .fx-count{padding:8px 14px}
 .fx-next{margin-top:var(--space-4, 16px)}
 .fx-missing{display:flex;flex-direction:column;gap:12px;max-width:860px;padding:18px}
