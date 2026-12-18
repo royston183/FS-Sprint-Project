@@ -1,8 +1,8 @@
 // SAP adapter of the BU Request screens: reads the requests of ZFS_ST_T001 through the existing OData V2 service
-// ZFS_ST_BU_REQ_SRV (entity set HEDGESet), through the SAP relay with the tab's SAP account. READ ONLY: the service
-// lists the requests in status 01, 02 and 03, newest first. Saving a request or a decision is switched on only after
-// the screens are approved and the SAP write is approved; until then those calls answer with a clear refusal and
-// nothing is sent to SAP. A later write must call SAP's own logic and never write ZFS_ST_T001 itself.
+// ZFS_ST_BU_REQ_SRV (entity set HEDGESet), through the SAP relay with the tab's SAP account. The service lists the
+// requests in status 01, 02 and 03, newest first. Creating and resubmitting a request is in bu-request-write.ts; a
+// Deal Approver decision is refused until its SAP write is built. A write calls SAP's own logic and never writes
+// ZFS_ST_T001 itself.
 import { newSapConnection, sapRequest } from '@core/sap/client';
 import { sapServiceOf } from '@core/sap/config';
 import { sapErrorMessage } from '@core/sap/odata';
@@ -67,7 +67,8 @@ export function toRequest(row: Row): BuRequest {
     changedBy: text(row.Zupuser),
     changedOn: sapDate(row.Zdupdat),
     changedAt: sapTime(row.Ztuptim),
-    documents: []
+    documents: [],
+    flag: row.Zflag === true || text(row.Zflag).toUpperCase() === 'X' || text(row.Zflag).toLowerCase() === 'true'
   };
 }
 

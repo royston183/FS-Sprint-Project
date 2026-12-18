@@ -3,17 +3,18 @@ import { useRouter } from '@/lib/client/nav';
 import { MO_MISSING } from '@/fx/hedge/mid-office-rules';
 
 /**
- * A Mid Office screen whose SAP program reads a source that has no working OData read service yet. It shows no
- * records (never sample rows) and names what SAP must offer first.
+ * A Mid Office or Back Office screen whose SAP program reads a source that has no working OData read service yet. It
+ * shows no records (never sample rows) and names what SAP must offer first.
  */
-export function MissingSource({ screen, title, intro }: { screen: 'MO005' | 'MO006'; title: string; intro: string }) {
+export function MissingSource({ screen, title, intro }: { screen: 'MO005' | 'MO006' | 'BO005'; title: string; intro: string }) {
   const router = useRouter();
   const m = MO_MISSING[screen];
+  const office = screen.startsWith('BO') ? 'Back Office' : 'Mid Office';
   return (
     <>
       <div className="fx-heading">
         <div>
-          <span className="eyebrow">Mid Office</span>
+          <span className="eyebrow">{office}</span>
           <div className="fx-title-row"><h1>{title}</h1><span className="fx-id">{screen}</span><span className="fx-role-tag">SAP program {m.program}</span></div>
           <p>{intro}</p>
         </div>

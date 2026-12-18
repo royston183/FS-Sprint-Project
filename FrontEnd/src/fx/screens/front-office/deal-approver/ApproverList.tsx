@@ -15,12 +15,31 @@ import { useApproverLookups, useApproverRequests } from './use-approver-data';
 
 type Outcome = { kind: 'info' | 'warn'; text: string };
 
-export function ApproverList() {
+/** What differs between the screens that approve BU requests: their name, SAP program and which requests they list. */
+export interface ApproverScreen {
+  id: string;
+  title: string;
+  program: string;
+  intro: string;
+  /** What the list is limited to, in business words, shown in the live data note. */
+  scope: string;
+  /** Keep only the requests whose ZFLAG is blank (as SAP program ZFS_ST_M002 selects them). */
+  unflaggedOnly?: boolean;
+}
+
+export const DEAL_APPROVER_SCREEN: ApproverScreen = {
+  id: 'FO002', title: 'Deal Approver', program: 'ZFS_ST_M027',
+  intro: 'Approve BU hedge requests, or send them back to the requester for correction.',
+  scope: 'The requests are read from SAP (statuses 01 to 03).'
+};
+
+export function ApproverList({ screen = DEAL_APPROVER_SCREEN }: { screen?: ApproverScreen }) {
   const router = useRouter();
   const user = useFxUser();
   const lookups = useApproverLookups();
   const [version, setVersion] = useState(0);
-  const { rows, error: readError } = useApproverRequests(version);
+  const { rows: allRows, error: readError } = useApproverRequests(version);
+  const rows = useMemo(() => (screen.unflaggedOnly ? allRows?.filter(r => !r.flag) ?? null : allRows), [allRows, screen.unflaggedOnly]);
   const [tab, setTab] = useState('01');
   const [search, setSearch] = useState('');
   const [bu, setBu] = useState('');
@@ -70,8 +89,8 @@ export function ApproverList() {
       <div className="fx-heading">
         <div>
           <span className="eyebrow">Front Office</span>
-          <div className="fx-title-row"><h1>Deal Approver</h1><span className="fx-id">FO002</span><span className="fx-role-tag">SAP program ZFS_ST_M027</span></div>
-          <p>Approve BU hedge requests, or send them back to the requester for correction.</p>
+          <div className="fx-title-row"><h1>{screen.title}</h1><span className="fx-id">{screen.id}</span><span className="fx-role-tag">SAP program {screen.program}</span></div>
+          <p>{screen.intro}</p>
         </div>
         <div className="fx-actions">
           <button className="button secondary" onClick={() => router.push('/')}><ArrowLeft size={16} />Back to Home</button>
@@ -79,7 +98,7 @@ export function ApproverList() {
       </div>
 
       {lookups?.source === 'mock' && <p className="fx-mock-note" role="note"><b>Mock data.</b> The requests on this screen are samples held in this browser session and shared with the BU Request Screen; nothing is read from or sent to SAP yet.</p>}
-      {lookups?.source === 'sap' && <p className="fx-mock-note" role="note"><b>Live SAP data (read only).</b> The requests are read from SAP (statuses 01 to 03). Approving or sending for correction is switched on after the screens are approved; documents are not shown yet.</p>}
+      {lookups?.source === 'sap' && <p className="fx-mock-note" role="note"><b>Live SAP data (read only).</b> {screen.scope} Approving or sending for correction is switched on after the screens are approved; documents are not shown yet.</p>}
       {readError && <p className="fx-form-error" role="alert">{readError}</p>}
       {outcome && <Notice kind={outcome.kind}>{outcome.text}</Notice>}
 

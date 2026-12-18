@@ -45,6 +45,8 @@ export interface BuRequest {
   changedOn: string;
   changedAt: string;
   documents: BuDocument[];
+  /** ZFLAG of ZFS_ST_T001, read from SAP only: the BU Request Confirmation lists the requests where it is blank. */
+  flag?: boolean;
 }
 
 /** What the person enters. Every value is text; the rules convert and check it. */

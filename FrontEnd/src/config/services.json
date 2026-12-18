@@ -7,7 +7,7 @@
   },
   {
     "key": "fx-bu-request",
-    "title": "FX BU Request (OData V2, read only)",
+    "title": "FX BU Request (OData V2)",
     "binding": "ZFS_ST_BU_REQ_SRV",
     "path": "/sap/opu/odata/sap/ZFS_ST_BU_REQ_SRV/"
   },
@@ -18,9 +18,15 @@
     "path": "/sap/opu/odata/sap/ZFS_ST_SRV/"
   },
   {
-    "key": "fx-mo-send",
-    "title": "FX Mid Office Send to 360T (Test) (OData V2, MarkAsSent)",
-    "binding": "ZFS_ST_MO_SEND_SRV",
-    "path": "/sap/opu/odata/sap/ZFS_ST_MO_SEND_SRV/"
+    "key": "fx-forwards",
+    "title": "FX Hedge Requests and Forwards, all statuses (OData V2, read only)",
+    "binding": "ZFS_ST_SRV",
+    "path": "/sap/opu/odata/sap/ZFS_ST_SRV/"
+  },
+  {
+    "key": "fx-banks",
+    "title": "FX Banks (OData V2, read only)",
+    "binding": "ZFS_ST_NEW_SRV",
+    "path": "/sap/opu/odata/sap/ZFS_ST_NEW_SRV/"
   }
 ]
