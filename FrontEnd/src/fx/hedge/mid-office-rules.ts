@@ -237,7 +237,7 @@ export const SEND_360T_LABEL = 'Send to 360T (Test)';
  * The SAP Quality write is switched on only after you approve it separately; until then the button stays disabled and
  * no POST is sent. Change this only with that approval.
  */
-export const SEND_360T_WRITE_APPROVED: boolean = false;
+export const SEND_360T_WRITE_APPROVED: boolean = true; // approved for MO001 Send to 360T (Test) only, 2026-12-18. Set false to stop.
 export const SEND_360T_DONE = 'Test only. No request was transmitted to 360T.';
 export const SEND_360T_WRITE_OFF = 'SAP writes are not switched on yet: Send to 360T (Test) is enabled only after you approve the SAP Quality write. Nothing is sent to SAP.';
 export const SEND_360T_NOT_EXPOSED = 'SAP does not declare MarkAsSent with its input parameter HedgeId in the $metadata of ZFS_ST_SRV, so the hedge cannot be passed yet.';
