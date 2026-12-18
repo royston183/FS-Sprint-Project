@@ -1,68 +1,83 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Lock, Send } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { formatAmount, formatDate } from '@/lib/fields/parse';
+import { MO_SEND, moStatusText, sendBlocker } from '@/fx/hedge/mid-office-rules';
 import { midOfficeService } from '@/fx/hedge/mid-office-service';
-import {
-  send360tBlocker, SEND_360T_DONE, SEND_360T_LABEL, SEND_360T_WRITE_APPROVED, type MoHedge
-} from '@/fx/hedge/mid-office-rules';
-import { useMarkAsSentSupport } from '../shared/use-mid-office-data';
+import type { MoActionBar } from '../shared/HedgeWorklist';
+
+/** Said after every successful send: only the status changed in SAP. */
+export const SEND_TEST_ONLY = 'Test only. No request was transmitted to 360T.';
+
+export type SendOutcome = { ok: true; id: string; message: string } | { ok: false; message: string };
 
 /**
- * MO001's action bar: Send to 360T (Test) for the one selected hedge, through MarkAsSent of ZFS_ST_SRV. Enabled only
- * when the SAP write is approved, the $metadata declares HedgeId and the hedge passes the list's checks. One request at
- * a time; once SAP confirms status 05 the hedge leaves the list at once and the list is read again; on a refusal SAP's
- * reason shows and the hedge stays.
+ * Sends one hedge (MarkAsSent through the SAP relay, CSRF token included) and says what happened. `done(id)`, which
+ * drops the row and reads SAP again, runs only once SAP returned the same hedge with status 05; on any failure the
+ * row stays and SAP's reason is the message.
  */
-export function Send360tBar({ selected, remove, refresh }: { selected: MoHedge | null; remove: (id: string) => void; refresh: () => void }) {
-  const { support, error: metadataError } = useMarkAsSentSupport();
-  const [pending, setPending] = useState(false);
-  const [outcome, setOutcome] = useState<{ ok: boolean; text: string; sap: string } | null>(null);
-  // Set before the first await, so a second click in the same moment cannot send the hedge twice.
-  const busy = useRef(false);
-  const exposed = support === null ? null : support.operation && support.hedgeId;
-  const blocker = send360tBlocker({ approved: SEND_360T_WRITE_APPROVED, exposed, metadataError, selected, pending });
+export async function sendHedge(
+  id: string, done: (id: string) => void, mark: (id: string) => Promise<{ id: string; status: string }> = midOfficeService.markAsSent
+): Promise<SendOutcome> {
+  let saved: { id: string; status: string };
+  try {
+    saved = await mark(id);
+  } catch (e) {
+    return { ok: false, message: e instanceof Error && e.message ? e.message : `Hedge ${id} was not marked as sent.` };
+  }
+  done(saved.id);
+  return { ok: true, id: saved.id, message: `Hedge ${saved.id} is now ${saved.status} ${moStatusText(saved.status)} in SAP. ${SEND_TEST_ONLY}` };
+}
+
+/** The answer of the last send: SAP's error, or the confirmed status with the test-only note. */
+export function SendOutcomeNote({ outcome }: { outcome: SendOutcome | null }) {
+  if (!outcome) return null;
+  return outcome.ok
+    ? <p className="fx-send-done" role="status">{outcome.message}</p>
+    : <p className="fx-form-error fx-inline-error" role="alert">{outcome.message}</p>;
+}
+
+/**
+ * MO001's Send to 360T (Test) for the one selected hedge: after a confirmation, SAP (MarkAsSent of ZFS_ST_MO_SEND_SRV)
+ * moves it from 02 to 05. The row leaves the list only when SAP returns the same hedge with status 05; on any other
+ * answer it stays and SAP's reason is shown. Nothing is transmitted to 360T. Locked until the SAP write is approved.
+ */
+export function Send360tBar({ selected, done, writeApproved = MO_SEND.writeApproved }: MoActionBar & { writeApproved?: boolean }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<SendOutcome | null>(null);
+  const reason = writeApproved ? sendBlocker(selected) : MO_SEND.locked;
 
   const send = async () => {
-    if (busy.current || !selected || blocker) return;
-    busy.current = true;
-    setPending(true);
+    if (!selected || busy) return;
+    setBusy(true);
     setOutcome(null);
-    try {
-      const { hedge, message } = await midOfficeService.markAsSent(selected.id);
-      setOutcome({ ok: true, text: `Hedge ${hedge.id} moved to status 05 ${hedge.statusText}. ${SEND_360T_DONE}`, sap: message });
-      remove(hedge.id);
-      refresh();
-    } catch (e) {
-      setOutcome({ ok: false, text: e instanceof Error && e.message ? e.message : 'SAP did not mark the hedge as sent.', sap: '' });
-    } finally {
-      busy.current = false;
-      setPending(false);
-    }
+    setOutcome(await sendHedge(selected.id, done));
+    setBusy(false);
+    setConfirming(false);
   };
-
-  const metadata = metadataError
-    ? metadataError
-    : support === null
-      ? 'Checking the $metadata of ZFS_ST_SRV…'
-      : !support.operation
-        ? 'The $metadata of ZFS_ST_SRV does not declare MarkAsSent.'
-        : support.hedgeId
-          ? `The $metadata of ZFS_ST_SRV declares MarkAsSent with HedgeId (Edm.String${support.maxLength ? `, MaxLength ${support.maxLength}` : ''}).`
-          : 'The $metadata of ZFS_ST_SRV declares MarkAsSent without HedgeId.';
 
   return (
     <>
-      <div className="fx-bulkbar" role="group" aria-label="SAP actions">
-        <span className="fx-bulk-count">
-          {!SEND_360T_WRITE_APPROVED && <Lock size={13} aria-hidden="true" />} {selected ? `Selected: hedge ${selected.id}` : 'No hedge selected'}
-        </span>
-        <button className="button" disabled={blocker !== ''} aria-busy={pending} title={blocker || undefined} onClick={send}>
-          <Send size={16} />{pending ? 'Sending…' : SEND_360T_LABEL}
+      <div className="fx-bulkbar" role="group" aria-label={MO_SEND.label}>
+        <span className="fx-bulk-count">{selected ? `Selected: hedge ${selected.id}` : 'No request selected'}</span>
+        <button className="button" disabled={Boolean(reason) || busy} title={reason || undefined} onClick={() => setConfirming(true)}>
+          {writeApproved ? <Send size={16} /> : <Lock size={16} />}{MO_SEND.label}
         </button>
       </div>
-      {blocker && <p className="fx-hint fx-action-reason">{blocker}</p>}
-      <p className="fx-hint fx-action-reason">{metadata} It changes only the hedge's status in SAP from 02 to 05 and transmits nothing to 360T.</p>
-      {outcome?.ok && <p className="fx-send-done" role="status">{outcome.text}{outcome.sap && <small className="fx-sub">SAP: {outcome.sap}</small>}</p>}
-      {outcome && !outcome.ok && <p className="fx-form-error fx-send-error" role="alert">{outcome.text}</p>}
+      {reason && <p className="fx-hint fx-action-reason">{reason}</p>}
+      <SendOutcomeNote outcome={outcome} />
+      {confirming && selected && (
+        <ConfirmDialog
+          title={MO_SEND.label}
+          message={`Mark hedge ${selected.id} as sent: ${selected.buySell} ${formatAmount(selected.amount)} ${selected.currency1} / ${selected.currency2}, value date ${formatDate(selected.valueDate)}, company code ${selected.bukrs}. SAP checks the hedge again, then sets status 05 Sent to 360T and records you as the last changer.`}
+          warning="Test only. Nothing is transmitted to 360T."
+          confirmLabel="Mark as sent"
+          busy={busy}
+          onConfirm={() => void send()}
+          onClose={() => { if (!busy) setConfirming(false); }}
+        />
+      )}
     </>
   );
 }

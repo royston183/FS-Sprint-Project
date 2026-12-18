@@ -164,8 +164,8 @@ export interface MoUnavailableAction { label: string; reason: string }
 const AFTER_APPROVAL = 'Even with that operation, SAP writes are switched on only after the screens are approved and you approve the SAP write.';
 const unavailable = (labels: string[], reason: string): MoUnavailableAction[] => labels.map(label => ({ label, reason }));
 
-/** MO001 has its own action, Send to 360T (Test) (see SEND_360T_LABEL below), so it lists none here. */
 export const MO_ACTIONS: Readonly<Record<MoScreen, readonly MoUnavailableAction[]>> = {
+  // MO001 has its own action, Send to 360T (Test): see MO_SEND.
   MO001: [],
   MO002: unavailable(['Generate MT300', 'Check bank status', 'Confirm deal', 'Reject to Front Office', 'Send back to bank'],
     `SAP offers these only as function imports of the OData V2 service ZFS_ST_MT300_NEW_SRV, which this application may only read. Missing: an OData V4 (RAP) write service with these actions. ${AFTER_APPROVAL}`),
@@ -174,43 +174,25 @@ export const MO_ACTIONS: Readonly<Record<MoScreen, readonly MoUnavailableAction[
   MO004: []
 };
 
-// MO001 Send to 360T (Test): the MarkAsSent function import of ZFS_ST_SRV, ZFS_ST_M003's send in its test mode. SAP
-// checks the hedge again (lock, status 02 without a deal, company code authorization, details) and moves only that
-// hedge to status 05; nothing is transmitted to 360T.
-export const SEND_360T_LABEL = 'Send to 360T (Test)';
 /**
- * The SAP Quality write is switched on only after you approve it separately; until then the button stays disabled and
- * no POST is sent. Change this only with that approval.
+ * MO001's Send to 360T (Test), as ZFS_ST_M003 runs it in test: SAP function import MarkAsSent of ZFS_ST_MO_SEND_SRV
+ * moves one hedge from 02 to 05 and saves the change audit fields. Nothing is transmitted to 360T.
  */
-export const SEND_360T_WRITE_APPROVED: boolean = false;
-export const SEND_360T_DONE = 'Test only. No request was transmitted to 360T.';
-export const SEND_360T_WRITE_OFF = 'SAP writes are not switched on yet: Send to 360T (Test) is enabled only after you approve the SAP Quality write. Nothing is sent to SAP.';
-export const SEND_360T_NOT_EXPOSED = 'SAP does not declare MarkAsSent with its input parameter HedgeId in the $metadata of ZFS_ST_SRV, so the hedge cannot be passed yet.';
+export const MO_SEND = {
+  label: 'Send to 360T (Test)',
+  service: 'ZFS_ST_MO_SEND_SRV',
+  /** On: the person approved the live MarkAsSent POST in SAP Quality for MO001 only (2026-12-18). Set false to stop. */
+  writeApproved: true as boolean,
+  locked: 'Switched off until the screens are approved and you approve the SAP write: it changes the hedge status in SAP Quality.',
+  note: 'Send to 360T (Test) only changes the status in SAP, from 02 Request Confirmed to 05 Sent to 360T. Nothing is transmitted to 360T.'
+} as const;
 
-/** Why one hedge cannot be sent, '' when it can: the checks of the ABAP handler that the list can show beforehand. */
-export function send360tProblem(h: MoHedge): string {
+/** Why the hedge cannot be sent, or '' when it can. SAP checks again (lock, status, deal, authorization, details). */
+export function sendBlocker(h: MoHedge | null): string {
+  if (!h) return 'Select a request first.';
   if (h.status !== '02') return `Hedge ${h.id} is not in status 02 Request Confirmed.`;
-  if (h.rfha) return `Hedge ${h.id} already has deal number ${h.rfha}.`;
-  if (!h.bukrs) return `Hedge ${h.id} has no company code.`;
-  if (!(Number(h.amount) > 0)) return `Hedge ${h.id} has no trade value.`;
-  if (!h.currency1 || !h.currency2 || h.currency1 === h.currency2) return `Hedge ${h.id} needs two different currencies.`;
-  if (h.buySell !== 'BUY' && h.buySell !== 'SELL') return `Hedge ${h.id} is neither BUY nor SELL.`;
-  if (!h.bookingDate || !h.valueDate) return `Hedge ${h.id} needs a booking date and a value date.`;
+  if (h.rfha) return `Hedge ${h.id} already has deal ${h.rfha}; it cannot be sent again.`;
   return '';
-}
-
-/** The state of Send to 360T (Test) on the screen. `exposed` null: the $metadata is still being read. */
-export interface Send360tState { approved: boolean; exposed: boolean | null; metadataError: string; selected: MoHedge | null; pending: boolean }
-
-/** Why Send to 360T (Test) is disabled now, '' when it can be pressed. */
-export function send360tBlocker(s: Send360tState): string {
-  if (s.pending) return 'Sending the hedge to SAP…';
-  if (!s.approved) return SEND_360T_WRITE_OFF;
-  if (s.metadataError) return s.metadataError;
-  if (s.exposed === null) return 'Checking the $metadata of ZFS_ST_SRV…';
-  if (!s.exposed) return SEND_360T_NOT_EXPOSED;
-  if (!s.selected) return 'Select one hedge to send.';
-  return send360tProblem(s.selected);
 }
 
 /** Why MO005 and MO006 show no records yet: the SAP source their programs read has no working OData read service. */

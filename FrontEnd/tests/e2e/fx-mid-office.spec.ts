@@ -4,7 +4,8 @@ import { signIn } from './support';
 // The Mid Office screens on the hedges read from SAP (OData V2 ZFS_ST_SRV, read only). The SAP stand-in of the tests
 // (fx-sap-stub.ts, MO_HEDGE_ROWS) holds 0000000101 and 0000000102 (02 Request Confirmed), 0000000103 (07 Forward Deal
 // Created), 0000000104 (09 MT300 received), 0000000105 (10 Deal Confirmed), 0000000106 (14 Deal Terminated) and
-// 0000000107 (01 Request Created). No test sends to 360T, confirms a deal or posts a settlement: the stand-in only reads.
+// 0000000107 (01 Request Created). No test sends to 360T, marks a hedge as sent (MarkAsSent of ZFS_ST_MO_SEND_SRV),
+// confirms a deal or posts a settlement: the stand-in only reads.
 const SCREENS = [
   { name: 'Send Request to 360T', id: 'MO001', url: /\/mid-office\/send-request-360t$/ },
   { name: 'Forward Deal Confirmation', id: 'MO002', url: /\/mid-office\/forward-deal-confirmation$/ },
@@ -38,7 +39,7 @@ test('a Mid Office user opens all six Mid Office screens from the sidebar', asyn
 
 test('Send Request to 360T lists the confirmed requests, filters them and opens one read only', async ({ page }) => {
   await page.goto('/mid-office/send-request-360t');
-  await expect(page.getByText('Live SAP data (read only).', { exact: false })).toBeVisible();
+  await expect(page.getByText('Nothing is transmitted to 360T.', { exact: false })).toBeVisible();
   await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).first()).toContainText('0000000102');
   await expect(page.locator('.fx-kpi', { hasText: 'Ready to send' }).locator('b')).toHaveText('2');
@@ -66,20 +67,20 @@ test('Send Request to 360T lists the confirmed requests, filters them and opens 
   await expect(page).toHaveURL(/\/mid-office\/send-request-360t$/);
 });
 
-test('Send to 360T (Test) stays off until the SAP write is approved, the other SAP actions are unavailable, and nothing is sent', async ({ page }) => {
+test('Send to 360T (Test) stays switched off until the SAP write is approved, the other SAP actions name what is missing, and nothing is sent', async ({ page }) => {
   const writes: string[] = [];
   page.on('request', r => { if (r.method() !== 'GET' && r.method() !== 'OPTIONS' && r.url().includes('/sap/')) writes.push(r.url()); });
   await page.goto('/mid-office/send-request-360t');
   await expect(rows(page)).toHaveCount(2);
   const send = page.getByRole('button', { name: 'Send to 360T (Test)' });
   await expect(send).toBeDisabled();
-  await expect(page.getByText('enabled only after you approve the SAP Quality write', { exact: false })).toBeVisible();
-  // The stand-in's $metadata of ZFS_ST_SRV declares MarkAsSent with HedgeId, as SAP does; the screen reads it and says so.
-  await expect(page.getByText('The $metadata of ZFS_ST_SRV declares MarkAsSent with HedgeId (Edm.String, MaxLength 10)', { exact: false })).toBeVisible();
-  await expect(page.getByText('transmits nothing to 360T', { exact: false })).toBeVisible();
+  await expect(page.getByText('No request selected')).toBeVisible();
+  await expect(page.getByText('Switched off until the screens are approved and you approve the SAP write', { exact: false })).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(2);
   await page.getByRole('radio', { name: 'Select hedge 0000000101' }).check();
   await expect(page.getByText('Selected: hedge 0000000101')).toBeVisible();
   await expect(send).toBeDisabled();
+  await expect(rows(page)).toHaveCount(2);
 
   await page.goto('/mid-office/forward-deal-confirmation');
   await expect(rows(page)).toHaveCount(1);

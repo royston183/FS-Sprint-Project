@@ -16,5 +16,11 @@
     "title": "FX Mid Office hedges (OData V2, read only)",
     "binding": "ZFS_ST_SRV",
     "path": "/sap/opu/odata/sap/ZFS_ST_SRV/"
+  },
+  {
+    "key": "fx-mo-send",
+    "title": "FX Mid Office Send to 360T (Test) (OData V2, MarkAsSent)",
+    "binding": "ZFS_ST_MO_SEND_SRV",
+    "path": "/sap/opu/odata/sap/ZFS_ST_MO_SEND_SRV/"
   }
 ]

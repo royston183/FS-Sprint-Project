@@ -200,7 +200,7 @@ The sidebar lists Home, How it works, and the user's office and Reporting as exp
 - From `/mid-office/send-request-360t`, `/mid-office/forward-deal-confirmation`, `/mid-office/termination-confirmation`, `/mid-office/mo-monitor`: row link "Open hedge <id>" and row button "Display" → `?open=<id>` on the same route (pop-up, a quick look at one hedge; closes on the same list)
 - From the Mid Office hedge display pop-up: "Worked on now in <screen>" link → `/mid-office/forward-deal-confirmation?open=<id>`, `/mid-office/termination-confirmation?open=<id>` or `/mid-office/send-request-360t?open=<id>` as the hedge status says (page with its pop-up; Back the list it came from)
 - From each Mid Office screen: "Back to Home" → `/` (page; Back `/`)
-- From `/mid-office/send-request-360t`: "Send to 360T (Test)" → inline result on the same list `/mid-office/send-request-360t`: once SAP confirms status 05 the hedge leaves the list and the list is read again; on an error the hedge stays and the error shows (write control, POST `ZFS_ST_SRV/MarkAsSent` with HedgeId, status 02 to 05 only, nothing goes to 360T; disabled until the person approves the SAP write) (after UI approval)
+- From `/mid-office/send-request-360t`: "Send to 360T" → shown disabled as unavailable, with the missing SAP write service written under it; no destination (after UI approval)
 - From `/mid-office/forward-deal-confirmation`: "Generate MT300", "Check bank status", "Confirm deal", "Reject to Front Office", "Send back to bank" (write controls, shown unavailable: no SAP write service) (after UI approval)
 - From `/mid-office/termination-confirmation`: "Confirm termination", "Reject termination" (write controls, shown unavailable: no SAP write service) (after UI approval)
 
@@ -232,17 +232,16 @@ documents) is not created: VS Code ADT is not connected.
 
 The Mid Office screens read the existing OData V2 service `ZFS_ST_SRV` (key `fx-mid-office`, path `/sap/opu/odata/sap/ZFS_ST_SRV/`,
 entity set `ZFS_ST_360TSet` over ZFS_ST_T001; 212 rows read by FS Sprint on 2026-12-17, PASS). It ignores `$top`, `$filter`
-and `$orderby`, so each screen reads it once and selects its rows in the browser. On 2026-12-17 the POST function import `MarkAsSent`
-(input `HedgeId`, Edm.String, MaxLength 10; returns the hedge) was added to it for MO001 (`ZCL_ZFS_ST_MPC_EXT` DEFINE and
-`ZCL_ZFS_ST_DPC_EXT` execute_action, transport DS4K907546). It moves only the given hedge from status 02 to 05 after the lock,
-status, company code authorization (F_BKPF_BUK, 02) and detail checks, and transmits nothing to 360T. The app does not call it yet:
-the SAP write is not approved, and no live POST has been run. Tested and not usable for the screens on 2026-12-17:
+and `$orderby`, so each screen reads it once and selects its rows in the browser. The read entity sets `FwdSettleSet` and
+`FwdSettleLinkSet` (for MO005 and MO006) are also on it. A `MarkAsSent` function import added for MO001 on 2026-12-17 was removed
+again the same day at the person's request (transport DS4K907546); ZFS_ST_SRV and ZFS_ST_BU_REQ_SRV have no write that the app
+calls, and no live POST has been run. Tested and not usable for the screens on 2026-12-17:
 `ZFS_ST_MT300_NEW_SRV` (DealSet reads; its other sets need a HedgeId filter; writes are V2 function imports), `ZFS_ST_FWD_PCR_SRV` (501,
 create only), `ZFS_ST_SETTLE_SRV` (500 SYNTAX_ERROR), `ZFS_ST_HEDGE_SRV` (501).
 
 ## Solution design
 
-- **Data sources:** `fx-bu-request` and `fx-deal-approver` — live requests read from SAP through the V2 service `ZFS_ST_BU_REQ_SRV` (read only, `FrontEnd/src/fx/sap/`); `fx-mid-office` — live hedges read through the V2 service `ZFS_ST_SRV` (MO001's MarkAsSent off until the SAP write is approved); writes refused until UI approval and SAP write approval; the other screens are placeholders; SAP S/4HANA, SAP TRM, 360T and bank connections are later phases.
+- **Data sources:** `fx-bu-request` and `fx-deal-approver` — live requests read from SAP through the V2 service `ZFS_ST_BU_REQ_SRV` (read only, `FrontEnd/src/fx/sap/`); `fx-mid-office` — live hedges read through the V2 service `ZFS_ST_SRV` (read only); writes refused until UI approval and SAP write approval; the other screens are placeholders; SAP S/4HANA, SAP TRM, 360T and bank connections are later phases.
 - **UI:** one central registry (`FrontEnd/src/fx/registry.ts`) drives the sidebar, Home tiles, search, route guard, breadcrumbs and catalogue. Login with user dropdown; role Home with tiles; collapsible sidebar with expandable office sections; breadcrumb `Home / <section> / <screen>`. The BU Request Screen is a list with status tabs and a request page; it shows counts per status only, no charts. The template Settings pages are not in the navigation.
 - **Volumes and performance:** the BU list holds the last 100 requests; the Mid Office screens read all hedges of ZFS_ST_T001 once (212 on 2026-12-17) and filter in the browser; the other screens read nothing.
 - **Services:** `ZFS_ST_BU_REQ_SRV` (V2, read only, set HEDGESet, key `fx-bu-request`): used fields ZhedgeId, Zstatus, Zbu, Zbukrs, ZbookingDate, ZvalueDate, Zamount, Zcurrency1, Zcurrency2, ZbuySell, Zrfha, Zremark, Zcruser, Zdcrdat, Ztcrtim, Zupuser, Zdupdat, Ztuptim; missing: documents, status texts, value lists (the app keeps fixed texts and the lists seen on the requests). Planned for writes: `ZFS_SB_FXBUREQUEST_O4_API` (V4). `ZFS_ST_SRV` (V2, set ZFS_ST_360TSet, key `fx-mid-office`): the hedge fields of ZFS_ST_T001 with spot and forward rates and partner; POST function import `MarkAsSent` (HedgeId) for MO001.
@@ -308,7 +307,7 @@ create only), `ZFS_ST_SETTLE_SRV` (500 SYNTAX_ERROR), `ZFS_ST_HEDGE_SRV` (501).
 | 20 | "Do it for only these 3 screens first": Send Request to 360T, Forward Deal Confirmation, Termination Confirmation | Scope of the first review is MO001, MO002 and MO003 (live read only, actions unavailable until SAP offers a verified write). MO004 (MO Monitor) is already built read only and left as is; MO005 and MO006 stay blocked. No further Mid Office work is started until these three are checked. | 2026-12-17 |
 | 21 | "Update the existing Send to 360T button on MO001 to match the test-mode Send behavior in SAP GUI program ZFS_ST_M003" (POST `ZFS_ST_BU_REQ_SRV/SendTo360t` with HedgeId, label "Send to 360T (Test)", "only for the sent to 360 t") | Wired and disabled: HedgeId (Edm.String, MaxLength 10) added to the function import in `ZCL_ZFS_ST_BU_REQ_MPC_EXT` (transport DS4K907546, active); the screen checks `$metadata` for it at run time. Still open: HedgeId seen in the active `$metadata` XML; the handler has no return entity set, so the live answer may not confirm status 05; the relay must pass the HedgeId query; retitle `fx-bu-request` in services.json when the write is approved. | 2026-12-17 |
 
-Standing instruction (2026-12-17): "Wait for my separate approval before enabling SAP writes or running a live POST." `SEND_360T_WRITE_APPROVED` stays false until then.
+Standing instruction (2026-12-17): "Wait for my separate approval before enabling SAP writes or running a live POST." No Mid Office screen calls an SAP write until then.
 
 Area code: TRM (agreed 2026-12-16). Transport DS4K907708, package ZFS_ST.
 
@@ -318,7 +317,7 @@ Pending (shown at UI approval): the BU Request Screen (FO001) lists the live req
 
 Pending (shown at UI approval): the Deal Approver (FO002) lists the same live requests (read only). Approve and Send for correction answer "Saving to SAP is not switched on yet" and change nothing, no e-mail goes to the requester; the live decision must call the SAP program's own logic after the SAP write approval. No documents are listed or opened.
 
-Pending (shown at UI approval): Send Request to 360T (MO001) lists the live hedges, but "Send to 360T (Test)" stays disabled until the person approves the SAP Quality write. Even then it only calls `MarkAsSent` of ZFS_ST_SRV (status 02 to 05 in SAP); nothing is transmitted to 360T, because SAP has no real 360T connection. `MarkAsSent` raises literal texts, not ZFS_TRM_MSG messages.
+Pending (shown at UI approval): Send Request to 360T (MO001) lists the live hedges read only; its "Send to 360T" action is shown as unavailable, because SAP offers no service that submits a hedge to 360T (ZFS_ST_M003 sends from the SAP GUI only). The test-mode MarkAsSent built for it was reverted on 2026-12-17 at the person's request.
 
 Pending (shown at UI approval): Forward Deal Confirmation (MO002) lists the live deals but cannot generate or match the MT300, confirm a deal or reject it to the Front Office: SAP offers these only as V2 function imports (`ZFS_ST_MT300_NEW_SRV`), not as a write service the app may call. The MT300 message itself is not compared on the screen.
 

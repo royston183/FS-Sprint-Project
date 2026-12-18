@@ -1,14 +1,11 @@
 // SAP adapter of the Mid Office screens: reads the hedges of ZFS_ST_T001 through the existing OData V2 service
 // ZFS_ST_SRV (entity set ZFS_ST_360TSet), through the SAP relay with the tab's SAP account, the same way the BU Request
 // screens read ZFS_ST_BU_REQ_SRV. The service returns every hedge at once (it does not page, filter or sort), so each
-// screen applies its SAP program's selection in the browser (../hedge/mid-office-rules.ts).
-// The one write is MO001's Send to 360T (Test): the POST function import MarkAsSent of the same service ZFS_ST_SRV,
-// whose ABAP handler (ZCL_ZFS_ST_DPC_EXT) locks the hedge, checks it is still in status 02 without a deal, checks the
-// company code authorization and the hedge's details, and moves only that hedge from status 02 to 05. Nothing is
-// transmitted to 360T. The screen calls it only once the SAP write is approved.
+// screen applies its SAP program's selection in the browser (../hedge/mid-office-rules.ts). The one write is MO001's
+// Send to 360T (Test): function import MarkAsSent of ZFS_ST_MO_SEND_SRV (02 to 05, nothing goes to 360T).
 import { newSapConnection, sapRequest } from '@core/sap/client';
 import { sapServiceOf } from '@core/sap/config';
-import { odataString, sapErrorMessage } from '@core/sap/odata';
+import { sapErrorMessage } from '@core/sap/odata';
 import { buildConfig, sapConnection, sapSettings } from '@/lib/client/sap-account';
 import { moStatusText, type MoHedge } from '../hedge/mid-office-rules';
 import { sapDate, sapTime } from './bu-request-sap';
@@ -16,10 +13,10 @@ import { sapDate, sapTime } from './bu-request-sap';
 /** The key of the V2 service in src/config/services.json. */
 export const MID_OFFICE_SERVICE = 'fx-mid-office';
 const ENTITY_SET = 'ZFS_ST_360TSet';
-/** The POST function import of ZFS_ST_SRV, spelled exactly as SAP exposes it. */
-export const MARK_AS_SENT_OPERATION = 'MarkAsSent';
-/** Its input parameter: the hedge ID (Edm.String, at most 10 characters). */
-export const MARK_AS_SENT_PARAMETER = 'HedgeId';
+/** The key of ZFS_ST_MO_SEND_SRV (function import MarkAsSent) in src/config/services.json. */
+export const MO_SEND_SERVICE = 'fx-mo-send';
+/** HedgeId of MarkAsSent: Edm.String, max length 10. */
+const HEDGE_ID = /^[A-Za-z0-9]{1,10}$/;
 
 type Row = Record<string, unknown>;
 const text = (v: unknown): string => (v === null || v === undefined ? '' : String(v).trim());
@@ -75,77 +72,29 @@ export async function readHedges(): Promise<MoHedge[]> {
   return (rows as Row[]).map(toHedge).filter(h => h.id !== '');
 }
 
-/** What the active $metadata of ZFS_ST_SRV says about MarkAsSent and its HedgeId parameter. */
-export interface MarkAsSentSupport {
-  /** The function import is declared. */
-  operation: boolean;
-  /** It declares HedgeId as Edm.String. */
-  hedgeId: boolean;
-  /** HedgeId's MaxLength, '' when not declared. */
-  maxLength: string;
-}
-
-const attr = (tag: string, name: string): string => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? '';
-
-/** Reads MarkAsSent and its parameters from the text of a V2 $metadata document. */
-export function markAsSentSupportOf(xml: string): MarkAsSentSupport {
-  const none: MarkAsSentSupport = { operation: false, hedgeId: false, maxLength: '' };
-  for (const m of xml.matchAll(/<FunctionImport\b([^>]*?)(\/?)>/g)) {
-    if (attr(m[1], 'Name') !== MARK_AS_SENT_OPERATION) continue;
-    if (m[2] === '/') return { ...none, operation: true };
-    const start = (m.index ?? 0) + m[0].length;
-    const end = xml.indexOf('</FunctionImport>', start);
-    const body = xml.slice(start, end < 0 ? undefined : end);
-    const param = [...body.matchAll(/<Parameter\b[^>]*>/g)].map(p => p[0]).find(p => attr(p, 'Name') === MARK_AS_SENT_PARAMETER);
-    return { operation: true, hedgeId: param !== undefined && attr(param, 'Type') === 'Edm.String', maxLength: param ? attr(param, 'MaxLength') : '' };
-  }
-  return none;
-}
-
-/** Reads the active $metadata of ZFS_ST_SRV (a GET; nothing changes in SAP). */
-export async function readMarkAsSentSupport(): Promise<MarkAsSentSupport> {
-  const { service, conn } = midOffice();
-  const r = await sapRequest(sapSettings(), conn, service, { path: '$metadata' });
-  if (r.status >= 400) throw new Error(`The $metadata of ZFS_ST_SRV could not be read. ${sapErrorMessage(r.status, r.text)}`);
-  return markAsSentSupportOf(r.text);
-}
-
-/** The message SAP returns in its sap-message header (the success message of the handler), or ''. */
-function sapMessage(headers: Headers | undefined): string {
-  const raw = headers?.get('sap-message');
-  if (!raw) return '';
-  try {
-    const m = (JSON.parse(raw) as { message?: unknown }).message;
-    return typeof m === 'string' ? m.trim() : '';
-  } catch {
-    return '';
-  }
-}
-
 /**
- * Moves one hedge from status 02 to 05 through MarkAsSent (POST, with the session's CSRF token, as sapRequest handles
- * it) and returns the hedge as SAP answers it, with SAP's message. Throws with SAP's reason when SAP refuses it, and
- * when SAP's answer does not show the hedge in status 05. Nothing is transmitted to 360T.
- * The core client lets only OData system options through its query, so the parameter rides in the path's query part.
+ * Marks one hedge as sent to 360T in SAP (MarkAsSent: 02 to 05 with the change audit fields; nothing goes to 360T).
+ * Resolves only when SAP returns the same hedge ID with status 05; otherwise throws, and the row must stay.
  */
-export async function markAsSent(hedgeId: string): Promise<{ hedge: MoHedge; message: string }> {
-  const id = hedgeId.trim();
-  if (!id || id.length > 10) throw new Error('Send to 360T needs one hedge ID of at most 10 characters.');
-  const { service, conn } = midOffice();
+export async function markAsSent(id: string): Promise<{ id: string; status: string }> {
+  if (!HEDGE_ID.test(id)) throw new Error('Select one hedge request with a valid Hedge ID (up to 10 letters or digits).');
+  const service = sapServiceOf(buildConfig(), MO_SEND_SERVICE);
+  const conn = sapConnection() ?? newSapConnection('', '');
   const r = await sapRequest(sapSettings(), conn, service, {
-    method: 'POST',
-    path: `${MARK_AS_SENT_OPERATION}?${MARK_AS_SENT_PARAMETER}=${encodeURIComponent(odataString(id))}`
+    method: 'POST', path: `MarkAsSent?HedgeId=%27${id}%27`, accept: 'application/json'
   });
-  if (r.status >= 400) throw new Error(`SAP did not mark hedge ${id} as sent. ${sapErrorMessage(r.status, r.text)}`);
-  let row: unknown;
+  if (r.status >= 400) throw new Error(`Hedge ${id} was not marked as sent. ${sapErrorMessage(r.status, r.text)}`);
+  let d: unknown;
   try {
-    row = (JSON.parse(r.text) as { d?: unknown }).d;
+    d = (JSON.parse(r.text) as { d?: unknown }).d;
   } catch {
-    throw new Error(`SAP answered for hedge ${id} without JSON. Refresh the list to see its current status.`);
+    throw new Error(`Hedge ${id}: SAP's answer was not JSON. Refresh and check the hedge status before trying again.`);
   }
-  const hedge = row && typeof row === 'object' ? toHedge(row as Row) : null;
-  if (!hedge || hedge.id !== id || hedge.status !== '05') {
-    throw new Error(`SAP did not confirm that hedge ${id} moved to status 05. Refresh the list to see its current status.`);
+  const body = (d ?? {}) as { results?: unknown; MarkAsSent?: unknown } & Row;
+  const row = (Array.isArray(body.results) ? body.results[0] : body.MarkAsSent ?? body) as Row | undefined;
+  const saved = { id: text(row?.ZhedgeId), status: text(row?.Zstatus) };
+  if (saved.id !== id || saved.status !== '05') {
+    throw new Error(`Hedge ${id}: SAP did not confirm status 05 for this hedge. Refresh and check the hedge status before trying again.`);
   }
-  return { hedge, message: sapMessage(r.headers) };
+  return saved;
 }
