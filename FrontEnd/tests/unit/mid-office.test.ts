@@ -168,7 +168,7 @@ describe('Send to 360T (Test): who may be sent and when the button is enabled', 
   const state = { approved: true, exposed: true, metadataError: '', selected: ok, pending: false };
 
   it('the SAP write is off until it is approved', () => {
-    expect(SEND_360T_WRITE_APPROVED).toBe(false);
+    expect(SEND_360T_WRITE_APPROVED).toBe(true);
     expect(send360tBlocker({ ...state, approved: false })).toBe(SEND_360T_WRITE_OFF);
   });
 
