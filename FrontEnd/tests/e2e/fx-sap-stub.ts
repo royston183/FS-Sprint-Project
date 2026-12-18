@@ -82,11 +82,28 @@ export const MID_OFFICE_METADATA = `<?xml version="1.0" encoding="utf-8"?>
 <EntitySet Name="ZFS_ST_360TSet" EntityType="ZFS_ST_SRV.ZFS_ST_360T"/>
 </EntityContainer></Schema></edmx:DataServices></edmx:Edmx>`;
 
+/** A short $metadata of ZFS_ST_MO_SEND_SRV: MO001's function import MarkAsSent, as SAP declares it. */
+export const MO_SEND_METADATA = `<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="1.0" xmlns:edmx="http://schemas.microsoft.com/ado/2007/06/edmx" xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata"><edmx:DataServices m:DataServiceVersion="2.0">
+<Schema Namespace="ZFS_ST_MO_SEND_SRV" xmlns="http://schemas.microsoft.com/ado/2008/09/edm"><EntityContainer Name="ZFS_ST_MO_SEND_SRV_Entities" m:IsDefaultEntityContainer="true">
+<EntitySet Name="HedgeSendSet" EntityType="ZFS_ST_MO_SEND_SRV.HedgeSend"/>
+<FunctionImport Name="MarkAsSent" ReturnType="ZFS_ST_MO_SEND_SRV.HedgeSend" EntitySet="HedgeSendSet" m:HttpMethod="POST"><Parameter Name="HedgeId" Type="Edm.String" Mode="In" MaxLength="10"/></FunctionImport>
+</EntityContainer></Schema></edmx:DataServices></edmx:Edmx>`;
+
 /**
  * Answers ZFS_ST_SRV on the relay origin from MO_HEDGE_ROWS, and its $metadata. Reads only: a POST is refused, so no
- * test can change a hedge's status or confirm a deal.
+ * test can change a hedge's status or confirm a deal. ZFS_ST_MO_SEND_SRV answers its $metadata only: MarkAsSent is
+ * refused, so no test marks a hedge as sent.
  */
 export async function stubMidOfficeService(page: Page): Promise<void> {
+  await page.route(`${RELAY_ORIGIN}/sap/opu/odata/sap/ZFS_ST_MO_SEND_SRV/**`, async route => {
+    const call = route.request();
+    if (call.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (call.method() === 'GET' && new URL(call.url()).pathname.endsWith('/$metadata')) {
+      return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/xml' }, body: MO_SEND_METADATA });
+    }
+    return route.fulfill({ status: 405, headers: cors, body: 'The test stand-in of ZFS_ST_MO_SEND_SRV refuses MarkAsSent.' });
+  });
   await page.route(`${RELAY_ORIGIN}/sap/opu/odata/sap/ZFS_ST_SRV/**`, async route => {
     const call = route.request();
     if (call.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });

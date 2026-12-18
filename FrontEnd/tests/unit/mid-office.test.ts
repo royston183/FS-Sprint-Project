@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  checkFilter, distinct, hedgesFor, inScope, inTab, matchesFilter, MO_ACTIONS, MO_MISSING, MO_TABS, moStatusText, moTone,
-  screenOf, valueDatePassed, type MoHedge
+  checkFilter, distinct, hedgesFor, inScope, inTab, matchesFilter, MO_ACTIONS, MO_MISSING, MO_SEND, MO_TABS, moStatusText, moTone,
+  screenOf, sendBlocker, valueDatePassed, type MoHedge
 } from '@/fx/hedge/mid-office-rules';
-import { readHedges, toHedge } from '@/fx/sap/mid-office-sap';
+import { markAsSent, readHedges, toHedge } from '@/fx/sap/mid-office-sap';
 
 // SAP is answered by a stand-in: no relay, no SAP account, nothing leaves the test.
 const sap = vi.hoisted(() => ({ request: vi.fn() }));
@@ -116,12 +116,65 @@ describe('filters', () => {
 });
 
 describe('SAP actions and missing sources', () => {
-  it('names the missing SAP operation for each unavailable action, Send to 360T included', () => {
-    expect(MO_ACTIONS.MO001.map(a => a.label)).toEqual(['Send to 360T']);
+  it('names the missing SAP operation for each unavailable action; MO001 has its own Send to 360T (Test)', () => {
+    expect(MO_ACTIONS.MO001).toEqual([]);
     expect(MO_ACTIONS.MO004).toEqual([]);
-    for (const a of [...MO_ACTIONS.MO001, ...MO_ACTIONS.MO002, ...MO_ACTIONS.MO003]) expect(a.reason).toContain('Missing:');
+    for (const a of [...MO_ACTIONS.MO002, ...MO_ACTIONS.MO003]) expect(a.reason).toContain('Missing:');
     expect(MO_MISSING.MO005.needed.length).toBeGreaterThan(0);
     expect(MO_MISSING.MO006.needed.length).toBeGreaterThan(0);
+  });
+
+  it('keeps Send to 360T (Test) switched off until the SAP write is approved, and says nothing goes to 360T', () => {
+    expect(MO_SEND).toMatchObject({ label: 'Send to 360T (Test)', service: 'ZFS_ST_MO_SEND_SRV', writeApproved: true });
+    expect(MO_SEND.note).toContain('Nothing is transmitted to 360T.');
+  });
+
+  it('sends only a selected request in status 02 without a deal number, as ZFS_ST_M003 does', () => {
+    expect(sendBlocker(null)).toBe('Select a request first.');
+    expect(sendBlocker(hedge({ id: 'A', status: '05' }))).toContain('not in status 02');
+    expect(sendBlocker(hedge({ id: 'A', rfha: '100000020' }))).toContain('already has deal 100000020');
+    expect(sendBlocker(hedge({ id: 'A' }))).toBe('');
+  });
+});
+
+describe('marking a hedge as sent in SAP (MarkAsSent)', () => {
+  beforeEach(() => sap.request.mockReset());
+  const answer = (d: unknown) => ({ status: 200, text: JSON.stringify({ d }) });
+
+  it('posts MarkAsSent with the hedge ID to ZFS_ST_MO_SEND_SRV (fx-mo-send) and returns the saved status', async () => {
+    sap.request.mockResolvedValue(answer({ ZhedgeId: '0000000101', Zstatus: '05', Zupuser: 'TESTER' }));
+    await expect(markAsSent('0000000101')).resolves.toEqual({ id: '0000000101', status: '05' });
+    expect(sap.request).toHaveBeenCalledTimes(1);
+    expect(sap.request.mock.calls[0][2]).toEqual({ key: 'fx-mo-send' });
+    expect(sap.request.mock.calls[0][3]).toEqual({ method: 'POST', path: 'MarkAsSent?HedgeId=%270000000101%27', accept: 'application/json' });
+  });
+
+  it('also reads the row from a results list or a MarkAsSent wrapper', async () => {
+    sap.request.mockResolvedValue(answer({ results: [{ ZhedgeId: '0000000101', Zstatus: '05' }] }));
+    await expect(markAsSent('0000000101')).resolves.toEqual({ id: '0000000101', status: '05' });
+    sap.request.mockResolvedValue(answer({ MarkAsSent: { ZhedgeId: '0000000101', Zstatus: '05' } }));
+    await expect(markAsSent('0000000101')).resolves.toEqual({ id: '0000000101', status: '05' });
+  });
+
+  it('fails unless SAP returns the same hedge ID with status 05', async () => {
+    sap.request.mockResolvedValue(answer({ ZhedgeId: '0000000101', Zstatus: '02' }));
+    await expect(markAsSent('0000000101')).rejects.toThrow('SAP did not confirm status 05');
+    sap.request.mockResolvedValue(answer({ ZhedgeId: '0000000102', Zstatus: '05' }));
+    await expect(markAsSent('0000000101')).rejects.toThrow('SAP did not confirm status 05');
+    sap.request.mockResolvedValue(answer({}));
+    await expect(markAsSent('0000000101')).rejects.toThrow('SAP did not confirm status 05');
+    sap.request.mockResolvedValue({ status: 200, text: '<html>Logon</html>' });
+    await expect(markAsSent('0000000101')).rejects.toThrow('was not JSON');
+  });
+
+  it("passes SAP's refusal on, such as a hedge that changed or has a deal", async () => {
+    sap.request.mockResolvedValue({ status: 400, text: JSON.stringify({ error: { message: { value: 'Request changed or already has a deal; refresh and review' } } }) });
+    await expect(markAsSent('0000000101')).rejects.toThrow('Hedge 0000000101 was not marked as sent. Request changed or already has a deal; refresh and review');
+  });
+
+  it('calls SAP only with a valid hedge ID', async () => {
+    for (const id of ['', '00000001011', "01'", '01 02']) await expect(markAsSent(id)).rejects.toThrow('valid Hedge ID');
+    expect(sap.request).not.toHaveBeenCalled();
   });
 });
 

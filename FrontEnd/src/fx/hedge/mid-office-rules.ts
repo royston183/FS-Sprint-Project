@@ -165,14 +165,35 @@ const AFTER_APPROVAL = 'Even with that operation, SAP writes are switched on onl
 const unavailable = (labels: string[], reason: string): MoUnavailableAction[] => labels.map(label => ({ label, reason }));
 
 export const MO_ACTIONS: Readonly<Record<MoScreen, readonly MoUnavailableAction[]>> = {
-  MO001: unavailable(['Send to 360T'],
-    `ZFS_ST_M003 sends the confirmed hedges to 360T from the SAP GUI only; no OData service offers the send. Missing: a write service that submits a hedge to 360T and moves it from status 02 to 05. ${AFTER_APPROVAL}`),
+  // MO001 has its own action, Send to 360T (Test): see MO_SEND.
+  MO001: [],
   MO002: unavailable(['Generate MT300', 'Check bank status', 'Confirm deal', 'Reject to Front Office', 'Send back to bank'],
     `SAP offers these only as function imports of the OData V2 service ZFS_ST_MT300_NEW_SRV, which this application may only read. Missing: an OData V4 (RAP) write service with these actions. ${AFTER_APPROVAL}`),
   MO003: unavailable(['Confirm termination', 'Reject termination'],
     `ZFS_ST_M017 runs these in the SAP GUI only (Confirm settles the deal with BAPI_FTR_FXT_SETTLE); no OData service offers them. Missing: a write service for termination confirm and reject. ${AFTER_APPROVAL}`),
   MO004: []
 };
+
+/**
+ * MO001's Send to 360T (Test), as ZFS_ST_M003 runs it in test: SAP function import MarkAsSent of ZFS_ST_MO_SEND_SRV
+ * moves one hedge from 02 to 05 and saves the change audit fields. Nothing is transmitted to 360T.
+ */
+export const MO_SEND = {
+  label: 'Send to 360T (Test)',
+  service: 'ZFS_ST_MO_SEND_SRV',
+  /** On: the person approved the live MarkAsSent POST in SAP Quality for MO001 only (2026-12-18). Set false to stop. */
+  writeApproved: true as boolean,
+  locked: 'Switched off until the screens are approved and you approve the SAP write: it changes the hedge status in SAP Quality.',
+  note: 'Send to 360T (Test) only changes the status in SAP, from 02 Request Confirmed to 05 Sent to 360T. Nothing is transmitted to 360T.'
+} as const;
+
+/** Why the hedge cannot be sent, or '' when it can. SAP checks again (lock, status, deal, authorization, details). */
+export function sendBlocker(h: MoHedge | null): string {
+  if (!h) return 'Select a request first.';
+  if (h.status !== '02') return `Hedge ${h.id} is not in status 02 Request Confirmed.`;
+  if (h.rfha) return `Hedge ${h.id} already has deal ${h.rfha}; it cannot be sent again.`;
+  return '';
+}
 
 /** Why MO005 and MO006 show no records yet: the SAP source their programs read has no working OData read service. */
 export const MO_MISSING: Readonly<Record<'MO005' | 'MO006', { program: string; source: string; needed: string[] }>> = {

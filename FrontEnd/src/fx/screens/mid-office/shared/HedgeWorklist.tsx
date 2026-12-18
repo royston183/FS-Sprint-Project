@@ -37,12 +37,18 @@ const COLUMNS: Record<MoColumn, { head: string; num?: boolean; cell: (h: MoHedge
   changed: { head: 'Last changed', cell: h => (h.changedBy ? <>{formatDate(h.changedOn)} {h.changedAt}<small className="fx-sub">{h.changedBy}</small></> : '–') }
 };
 
+/** What a screen's own action bar gets: the selected hedge and `done(id)`, which drops that row and reads SAP again. */
+export interface MoActionBar { selected: MoHedge | null; done: (id: string) => void }
+
 /**
- * The read-only worklist of a Mid Office screen: the hedges its SAP program selects, read live from SAP, with KPIs,
- * status tabs, filters, a display pop-up (?open=<hedge id>) and the SAP actions shown as not available, with the reason.
+ * The worklist of a Mid Office screen: the hedges its SAP program selects, read live from SAP, with KPIs, status tabs,
+ * filters, a display pop-up (?open=<hedge id>) and the SAP actions shown as not available, with the reason. A screen
+ * with its own SAP action passes `actionBar`: the list then offers a single selection, and `writeNote` replaces the
+ * read-only note.
  */
-export function HedgeWorklist({ screen, title, intro, scopeNote, kpis, columns, filters }: {
+export function HedgeWorklist({ screen, title, intro, scopeNote, kpis, columns, filters, actionBar, writeNote }: {
   screen: MoScreen; title: string; intro: string; scopeNote: string; kpis: MoKpi[]; columns: MoColumn[]; filters: MoFilterKey[];
+  actionBar?: (bar: MoActionBar) => ReactNode; writeNote?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -50,7 +56,10 @@ export function HedgeWorklist({ screen, title, intro, scopeNote, kpis, columns, 
   const [today] = useState(localToday);
   const [version, setVersion] = useState(0);
   const { rows: all, error } = useMidOfficeHedges(version);
-  const rows = useMemo(() => (all === null ? null : hedgesFor(screen, all)), [all, screen]);
+  // Hedges SAP confirmed as done by this screen's action: gone from the list at once, before the next read.
+  const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
+  const [selectedId, setSelectedId] = useState('');
+  const rows = useMemo(() => (all === null ? null : hedgesFor(screen, all).filter(h => !done.has(h.id))), [all, screen, done]);
   const tabs = MO_TABS[screen];
   const [tab, setTab] = useState(tabs[0]?.id ?? '');
   const [filter, setFilter] = useState<MoFilter>({});
@@ -63,6 +72,13 @@ export function HedgeWorklist({ screen, title, intro, scopeNote, kpis, columns, 
   const openId = params.get('open');
   const displayed = openId && rows ? rows.find(h => h.id === openId) ?? null : null;
   const filtering = Object.values(filter).some(Boolean);
+  const selected = shown.find(h => h.id === selectedId) ?? null;
+  const finish = (id: string) => {
+    setDone(d => new Set(d).add(id));
+    setSelectedId('');
+    setVersion(v => v + 1);
+  };
+  const span = columns.length + (actionBar ? 3 : 2);
 
   const set = (key: keyof MoFilter) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFilter(f => ({ ...f, [key]: e.target.value }));
   const open = (id: string) => router.replace(`${pathname}?open=${encodeURIComponent(id)}`);
@@ -97,21 +113,24 @@ export function HedgeWorklist({ screen, title, intro, scopeNote, kpis, columns, 
         </div>
         {reasons.map(r => <p key={r} className="fx-hint fx-action-reason">{r}</p>)}
       </>}
+      {actionBar?.({ selected, done: finish })}
 
       <div className="fx-table-wrap">
         <table className="fx-table">
           <thead>
             <tr>
+              {actionBar && <th className="fx-check"><span className="sr-only">Select</span></th>}
               <th>Hedge ID</th>
               {columns.map(c => <th key={c} className={COLUMNS[c].num ? 'num' : undefined}>{COLUMNS[c].head}</th>)}
               <th><span className="sr-only">Action</span></th>
             </tr>
           </thead>
           <tbody>
-            {rows === null && <tr><td colSpan={columns.length + 2} className="fx-empty">Loading hedges from SAP…</td></tr>}
-            {rows !== null && !shown.length && <tr><td colSpan={columns.length + 2} className="fx-empty">{error ? 'The hedges could not be read from SAP.' : filtering || statuses ? 'No hedges match the selection.' : 'SAP has no hedge for this screen.'}</td></tr>}
+            {rows === null && <tr><td colSpan={span} className="fx-empty">Loading hedges from SAP…</td></tr>}
+            {rows !== null && !shown.length && <tr><td colSpan={span} className="fx-empty">{error ? 'The hedges could not be read from SAP.' : filtering || statuses ? 'No hedges match the selection.' : 'SAP has no hedge for this screen.'}</td></tr>}
             {shown.map(h => (
-              <tr key={h.id}>
+              <tr key={h.id} className={h.id === selectedId ? 'fx-row-selected' : undefined}>
+                {actionBar && <td className="fx-check"><input type="radio" name={`${screen}-hedge`} checked={h.id === selectedId} onChange={() => setSelectedId(h.id)} aria-label={`Select hedge ${h.id}`} /></td>}
                 <td><button className="fx-link" onClick={() => open(h.id)} aria-label={`Open hedge ${h.id}`}>{h.id}</button></td>
                 {columns.map(c => <td key={c} className={COLUMNS[c].num ? 'num' : undefined}>{COLUMNS[c].cell(h)}</td>)}
                 <td><button className="button secondary fx-row-action" onClick={() => open(h.id)}>Display</button></td>
@@ -137,7 +156,9 @@ export function HedgeWorklist({ screen, title, intro, scopeNote, kpis, columns, 
         </div>
       </div>
 
-      <p className="fx-mock-note" role="note"><b>Live SAP data (read only).</b> {scopeNote} Read from SAP service ZFS_ST_SRV; nothing on this screen changes SAP.</p>
+      {writeNote
+        ? <p className="fx-mock-note" role="note"><b>Live SAP data.</b> {scopeNote} Read from SAP service ZFS_ST_SRV. {writeNote}</p>
+        : <p className="fx-mock-note" role="note"><b>Live SAP data (read only).</b> {scopeNote} Read from SAP service ZFS_ST_SRV; nothing on this screen changes SAP.</p>}
       {error && <p className="fx-form-error" role="alert">{error}</p>}
       {openId && rows !== null && !displayed && !error && <p className="fx-form-error" role="alert">Hedge {openId} is not in this list: SAP has no such hedge, or its status has moved on.</p>}
 
