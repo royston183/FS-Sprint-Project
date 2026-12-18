@@ -39,16 +39,15 @@ test.describe('Front Office user', () => {
     await expect(rail.getByRole('link', { name: 'BU Request Screen' })).not.toHaveAttribute('aria-current', 'page');
   });
 
-  test('a screen shows its breadcrumb, its ID and the placeholder note', async ({ page }) => {
-    await page.locator('a.tile', { hasText: 'BU Request Confirmation' }).click();
-    await expect(page).toHaveURL(/\/front-office\/bu-request-confirmation$/);
+  test('a screen shows its breadcrumb and its ID, and Back to Home returns to Home', async ({ page }) => {
+    await page.locator('a.tile', { hasText: 'Front Office Dashboard' }).click();
+    await expect(page).toHaveURL(/\/reporting\/front-office-dashboard$/);
     const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
     await expect(crumbs).toContainText('Home');
-    await expect(crumbs).toContainText('Front Office');
-    await expect(crumbs.getByRole('button', { name: 'BU Request Confirmation' })).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('heading', { level: 1, name: 'BU Request Confirmation' })).toBeVisible();
-    await expect(page.locator('.fx-placeholder .fx-id')).toHaveText('FO003');
-    await expect(page.getByText('Its detailed functionality will be added in a later phase.', { exact: false })).toBeVisible();
+    await expect(crumbs).toContainText('Reporting');
+    await expect(crumbs.getByRole('button', { name: 'Front Office Dashboard' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('heading', { level: 1, name: 'Front Office Dashboard' })).toBeVisible();
+    await expect(page.locator('.fx-id')).toHaveText('RP006');
     await page.getByRole('button', { name: 'Back to Home' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Welcome, Front Office User' })).toBeVisible();
   });
@@ -99,6 +98,18 @@ test('a Mid Office user sees the Mid Office applications and Reporting only', as
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this page' })).toBeVisible();
   }
+});
+
+test('a screen that is not built yet shows its ID and the placeholder note', async ({ page }) => {
+  await signIn(page, undefined, 'Mid Office User');
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome, Mid Office User' })).toBeVisible();
+  await page.locator('a.tile', { hasText: 'MO Monitor' }).click();
+  await expect(page).toHaveURL(/\/mid-office\/mo-monitor$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'MO Monitor' })).toBeVisible();
+  await expect(page.locator('.fx-placeholder .fx-id')).toHaveText('MO004');
+  await expect(page.getByText('Its detailed functionality will be added in a later phase.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Home' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome, Mid Office User' })).toBeVisible();
 });
 
 test('a Back Office user sees the Back Office applications and Reporting only', async ({ page }) => {

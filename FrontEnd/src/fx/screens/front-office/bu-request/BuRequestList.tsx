@@ -46,7 +46,7 @@ export function BuRequestList() {
       </div>
 
       {lookups?.source === 'mock' && <p className="fx-mock-note" role="note"><b>Mock data.</b> The requests and lists on this screen are samples held in this browser session; nothing is read from or sent to SAP yet.</p>}
-      {lookups?.source === 'sap' && <p className="fx-mock-note" role="note"><b>Live SAP data (read only).</b> The requests are read from SAP. Saving a request to SAP is switched on after the screens are approved; documents are not shown yet.</p>}
+      {lookups?.source === 'sap' && <p className="fx-mock-note" role="note"><b>Live SAP data.</b> The requests are read from SAP, and a new or corrected request is saved in SAP and appears here once SAP confirms it. Documents are not shown yet.</p>}
       {error && <p className="fx-form-error" role="alert">{error}</p>}
 
       <div className="fx-kpis" aria-label="Requests by status">

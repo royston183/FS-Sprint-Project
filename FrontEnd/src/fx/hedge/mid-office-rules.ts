@@ -1,8 +1,12 @@
 // The rules of the Mid Office screens: which hedges each screen lists (the record selection of its SAP program), the
 // status texts of ZFS_ST_T002, the list filters and why each SAP action is not available yet. No SAP and no React here.
 
-/** A Mid Office screen that lists hedges of ZFS_ST_T001. MO005 and MO006 read other SAP sources (see MO_MISSING). */
-export type MoScreen = 'MO001' | 'MO002' | 'MO003' | 'MO004';
+/**
+ * A screen that lists hedges of ZFS_ST_T001: the Mid Office MO001 to MO004 and the Back Office BO001 to BO004, which list
+ * the open forwards, the hedges waiting for their deal, the deals to correct and the terminated deals from the same
+ * service. MO005 and MO006 read other SAP sources (see MO_MISSING).
+ */
+export type MoScreen = 'MO001' | 'MO002' | 'MO003' | 'MO004' | 'BO001' | 'BO002' | 'BO003' | 'BO004';
 
 /** One hedge of ZFS_ST_T001 as the Mid Office screens see it. Amounts and rates are plain numbers with a dot. */
 export interface MoHedge {
@@ -74,7 +78,19 @@ export const MO_SCOPE: Readonly<Record<MoScreen, { statuses: readonly string[] |
   // ZFS_ST_M017: ZSTATUS = '14'.
   MO003: { statuses: ['14'], needsDeal: false, program: 'ZFS_ST_M017' },
   // ZFS_ST_M016: every hedge with a deal number.
-  MO004: { statuses: null, needsDeal: true, program: 'ZFS_ST_M016' }
+  MO004: { statuses: null, needsDeal: true, program: 'ZFS_ST_M016' },
+  // BO001 lists the forwards still open, as Open Forwards counts them: a deal number and not terminated (14, 15), the
+  // forward settlement worklist the person chose. Note: ZFS_ST_M018 itself posts spot cash flows and netting (TBB1), and
+  // never selects FEC status 11 or 12 forwards; the difference is recorded in APPLICATION.md.
+  BO001: { statuses: ['07', '08', '09', '10', '11', '12', '13', '16'], needsDeal: true, program: 'ZFS_ST_M018' },
+  // ZFS_ST_M004 (Back Office): the hedges in status 05 Sent to 360T and 06 Sent for Deal Creation, still without a deal.
+  BO002: { statuses: ['05', '06'], needsDeal: false, program: 'ZFS_ST_M004' },
+  // ZFS_ST_M011 (Back Office), read from its source: the deals in status 11 Sent For correction only (status 12 MT300
+  // Incorrect is not selected), from ZFS_ST_FWD_CDS joined to the business partner, with a deal number.
+  BO003: { statuses: ['11'], needsDeal: true, program: 'ZFS_ST_M011' },
+  // ZFS_ST_M015 (Back Office), read from its source (load_list): every hedge with a deal number in status 07 to 14, joined to
+  // ZFS_ST_FWD_CDS. Status 15 is not selected. The program lists the deals it can terminate and those already terminated.
+  BO004: { statuses: ['07', '08', '09', '10', '11', '12', '13', '14'], needsDeal: true, program: 'ZFS_ST_M015' }
 };
 
 export function inScope(screen: MoScreen, h: MoHedge): boolean {
@@ -88,9 +104,9 @@ export const screenOf = (h: MoHedge): MoScreen | null => (['MO001', 'MO002', 'MO
 const byValueDate = (a: MoHedge, b: MoHedge) => a.valueDate.localeCompare(b.valueDate) || a.id.localeCompare(b.id);
 const byDeal = (a: MoHedge, b: MoHedge) => a.bukrs.localeCompare(b.bukrs) || a.rfha.localeCompare(b.rfha, undefined, { numeric: true }) || a.id.localeCompare(b.id);
 
-/** The hedges of one screen, in its SAP program's order (MO001 by value date, the others by company code and deal). */
+/** The hedges of one screen, in its SAP program's order (MO001, BO001 and BO002 by value date, the others by company code and deal). */
 export function hedgesFor(screen: MoScreen, rows: readonly MoHedge[]): MoHedge[] {
-  return rows.filter(h => inScope(screen, h)).sort(screen === 'MO001' ? byValueDate : byDeal);
+  return rows.filter(h => inScope(screen, h)).sort(screen === 'MO001' || screen === 'BO001' || screen === 'BO002' || screen === 'BO003' ? byValueDate : byDeal);
 }
 
 /** The status tabs of each screen; `statuses` null is every hedge of the screen. */
@@ -113,6 +129,28 @@ export const MO_TABS: Readonly<Record<MoScreen, readonly { id: string; label: st
     { id: 'exceptions', label: 'Exceptions', statuses: ['03', '11', '12'] },
     { id: 'terminated', label: 'Terminated', statuses: ['14', '15'] },
     { id: 'other', label: 'Other', statuses: ['01', '02', '16'] }
+  ],
+  BO001: [
+    { id: 'all', label: 'All', statuses: null },
+    { id: 'awaiting', label: 'Awaiting confirmation', statuses: ['07', '08', '09', '13'] },
+    { id: 'confirmed', label: 'Confirmed', statuses: ['10'] },
+    { id: 'correction', label: 'To correct', statuses: ['11', '12'] },
+    { id: 'netting', label: 'Netting', statuses: ['16'] }
+  ],
+  BO002: [
+    { id: 'all', label: 'All', statuses: null },
+    { id: 'sent', label: 'Sent to 360T', statuses: ['05'] },
+    { id: 'creation', label: 'Sent for Deal Creation', statuses: ['06'] }
+  ],
+  BO003: [
+    { id: 'all', label: 'All', statuses: null },
+    { id: 'correction', label: 'Sent for correction', statuses: ['11'] }
+  ],
+  BO004: [
+    { id: 'all', label: 'All', statuses: null },
+    { id: 'open', label: 'Open deals', statuses: ['07', '08', '09', '10', '11', '12'] },
+    { id: 'canc', label: 'CANC sent to bank', statuses: ['13'] },
+    { id: 'terminated', label: 'Terminated', statuses: ['14'] }
   ]
 };
 
@@ -123,6 +161,8 @@ export interface MoFilter {
   search?: string;
   bukrs?: string;
   bu?: string;
+  /** The bank (counterparty) name, or its number when SAP has no name. */
+  bank?: string;
   /** Matches Currency 1 or Currency 2 (as ZFS_ST_M003 does). */
   currency?: string;
   bookingFrom?: string;
@@ -130,6 +170,9 @@ export interface MoFilter {
   valueFrom?: string;
   valueTo?: string;
 }
+
+/** The bank of a hedge as the lists show it: the name SAP holds for the counterparty, else its number, else ''. */
+export const bankOf = (h: MoHedge): string => h.partnerName || h.partner;
 
 const within = (day: string, from = '', to = '') => (!from || (day !== '' && day >= from)) && (!to || (day !== '' && day <= to));
 
@@ -139,6 +182,7 @@ export function matchesFilter(h: MoHedge, f: MoFilter): boolean {
   return (!q || text.includes(q))
     && (!f.bukrs || h.bukrs === f.bukrs)
     && (!f.bu || h.bu === f.bu)
+    && (!f.bank || bankOf(h) === f.bank)
     && (!f.currency || h.currency1 === f.currency || h.currency2 === f.currency)
     && within(h.bookingDate, f.bookingFrom, f.bookingTo)
     && within(h.valueDate, f.valueFrom, f.valueTo);
@@ -164,39 +208,76 @@ export interface MoUnavailableAction { label: string; reason: string }
 const AFTER_APPROVAL = 'Even with that operation, SAP writes are switched on only after the screens are approved and you approve the SAP write.';
 const unavailable = (labels: string[], reason: string): MoUnavailableAction[] => labels.map(label => ({ label, reason }));
 
+/** MO001 has its own action, Send to 360T (Test) (see SEND_360T_LABEL below), so it lists none here. */
 export const MO_ACTIONS: Readonly<Record<MoScreen, readonly MoUnavailableAction[]>> = {
-  // MO001 has its own action, Send to 360T (Test): see MO_SEND.
   MO001: [],
   MO002: unavailable(['Generate MT300', 'Check bank status', 'Confirm deal', 'Reject to Front Office', 'Send back to bank'],
     `SAP offers these only as function imports of the OData V2 service ZFS_ST_MT300_NEW_SRV, which this application may only read. Missing: an OData V4 (RAP) write service with these actions. ${AFTER_APPROVAL}`),
   MO003: unavailable(['Confirm termination', 'Reject termination'],
     `ZFS_ST_M017 runs these in the SAP GUI only (Confirm settles the deal with BAPI_FTR_FXT_SETTLE); no OData service offers them. Missing: a write service for termination confirm and reject. ${AFTER_APPROVAL}`),
-  MO004: []
+  MO004: [],
+  BO001: unavailable(['Settle forward'],
+    'ZFS_ST_M018 posts spot cash flows and netting (it submits RFTBBB00, at most 40 flows per run), not forward settlement, and no OData operation runs it. The forward settlement of ZCL_ZFS_ST_SETTLE_DPC_EXT (BAPI_FTR_FXT_SETTLE) sits behind ZFS_ST_SETTLE_SRV, whose reads end in HTTP 500 SYNTAX_ERROR. Missing: a working settlement operation; the wrapper is in records/back-office-wrappers.md. '
+    + AFTER_APPROVAL),
+  // BO002 has its own action, Create deal (see back-office-rules.ts).
+  BO002: [],
+  BO003: unavailable(['Correct deal'],
+    'ZFS_ST_M011 corrects a deal in status 11 with BAPI_FTR_FXT_CHANGE (dates, amounts and rates; an updated remark is required), sets the hedge back to status 07, commits and sends a mail. No OData operation runs this. Missing: the correction operation of records/back-office-wrappers.md. '
+    + AFTER_APPROVAL),
+  BO004: unavailable(['Post termination'],
+    'ZFS_ST_M015 sends the MT300 CANC, compares the bank answer and terminates the deal (status 13, then 14). No OData operation runs these steps. Missing: the termination operations of records/back-office-wrappers.md. '
+    + AFTER_APPROVAL)
 };
 
+// MO001 Send to 360T (Test): the MarkAsSent function import of ZFS_ST_SRV, ZFS_ST_M003's send in its test mode. SAP
+// checks the hedge again (lock, status 02 without a deal, company code authorization, details) and moves only that
+// hedge to status 05; nothing is transmitted to 360T.
+export const SEND_360T_LABEL = 'Send to 360T (Test)';
 /**
- * MO001's Send to 360T (Test), as ZFS_ST_M003 runs it in test: SAP function import MarkAsSent of ZFS_ST_MO_SEND_SRV
- * moves one hedge from 02 to 05 and saves the change audit fields. Nothing is transmitted to 360T.
+ * The SAP Quality write is switched on only after you approve it separately; until then the button stays disabled and
+ * no POST is sent. Change this only with that approval.
  */
-export const MO_SEND = {
-  label: 'Send to 360T (Test)',
-  service: 'ZFS_ST_MO_SEND_SRV',
-  /** On: the person approved the live MarkAsSent POST in SAP Quality for MO001 only (2026-12-18). Set false to stop. */
-  writeApproved: true as boolean,
-  locked: 'Switched off until the screens are approved and you approve the SAP write: it changes the hedge status in SAP Quality.',
-  note: 'Send to 360T (Test) only changes the status in SAP, from 02 Request Confirmed to 05 Sent to 360T. Nothing is transmitted to 360T.'
-} as const;
+export const SEND_360T_WRITE_APPROVED: boolean = false;
+export const SEND_360T_DONE = 'Test only. No request was transmitted to 360T.';
+export const SEND_360T_WRITE_OFF = 'SAP writes are not switched on yet: Send to 360T (Test) is enabled only after you approve the SAP Quality write. Nothing is sent to SAP.';
+export const SEND_360T_NOT_EXPOSED = 'SAP does not declare MarkAsSent with its input parameter HedgeId in the $metadata of ZFS_ST_SRV, so the hedge cannot be passed yet.';
 
-/** Why the hedge cannot be sent, or '' when it can. SAP checks again (lock, status, deal, authorization, details). */
-export function sendBlocker(h: MoHedge | null): string {
-  if (!h) return 'Select a request first.';
+/** Why one hedge cannot be sent, '' when it can: the checks of the ABAP handler that the list can show beforehand. */
+export function send360tProblem(h: MoHedge): string {
   if (h.status !== '02') return `Hedge ${h.id} is not in status 02 Request Confirmed.`;
-  if (h.rfha) return `Hedge ${h.id} already has deal ${h.rfha}; it cannot be sent again.`;
+  if (h.rfha) return `Hedge ${h.id} already has deal number ${h.rfha}.`;
+  if (!h.bukrs) return `Hedge ${h.id} has no company code.`;
+  if (!(Number(h.amount) > 0)) return `Hedge ${h.id} has no trade value.`;
+  if (!h.currency1 || !h.currency2 || h.currency1 === h.currency2) return `Hedge ${h.id} needs two different currencies.`;
+  if (h.buySell !== 'BUY' && h.buySell !== 'SELL') return `Hedge ${h.id} is neither BUY nor SELL.`;
+  if (!h.bookingDate || !h.valueDate) return `Hedge ${h.id} needs a booking date and a value date.`;
   return '';
 }
 
-/** Why MO005 and MO006 show no records yet: the SAP source their programs read has no working OData read service. */
-export const MO_MISSING: Readonly<Record<'MO005' | 'MO006', { program: string; source: string; needed: string[] }>> = {
+/** The state of Send to 360T (Test) on the screen. `exposed` null: the $metadata is still being read. */
+export interface Send360tState { approved: boolean; exposed: boolean | null; metadataError: string; selected: MoHedge | null; pending: boolean }
+
+/** Why Send to 360T (Test) is disabled now, '' when it can be pressed. */
+export function send360tBlocker(s: Send360tState): string {
+  if (s.pending) return 'Sending the hedge to SAP…';
+  if (!s.approved) return SEND_360T_WRITE_OFF;
+  if (s.metadataError) return s.metadataError;
+  if (s.exposed === null) return 'Checking the $metadata of ZFS_ST_SRV…';
+  if (!s.exposed) return SEND_360T_NOT_EXPOSED;
+  if (!s.selected) return 'Select one hedge to send.';
+  return send360tProblem(s.selected);
+}
+
+/** Why MO005, MO006 and BO005 show no records yet: the SAP source their programs read has no working OData read service. */
+export const MO_MISSING: Readonly<Record<'MO005' | 'MO006' | 'BO005', { program: string; source: string; needed: string[] }>> = {
+  BO005: {
+    program: 'ZFS_ST_M010',
+    source: 'forward deals of product type 40A and transaction type 400 (deal data of VTBFHA and VTBFHAPO, cash flows of TRLV_TRANS_POS), valued at a month-end MTM date with the spot rate (rate type M of TCURR) and the swap points curve (rate type MTM of AT15), giving the valuation rate, the amount and the gain or loss in local and foreign currency, per company code (the program starts with 9600) and bank, with the FI documents already posted and their reversals',
+    needed: [
+      'A read service over these forward deals with their valuation: the deal and its cash flows, the spot rate and swap curve points for the MTM date, the valuation amounts, the gain or loss, and the posted and reversal FI documents. No published service exposes them (a search for MTM, FWD, VALUATION and FXT found none that fits), and the deal tables VTBFHA and VTBFHAPO have no OData view yet.',
+      'For Test and Post of the MTM entries: ZFS_ST_M010 runs the valuation in SAP (fetch_report_data), and a test run only simulates while Post books the FI documents. A write service must call that same logic with a test-run flag, keep the two apart and return the SAP messages and document numbers; no OData operation does yet (records/back-office-wrappers.md). The valuation formulas stay in SAP, never in this application. It comes after the screens and the SAP write are approved.'
+    ]
+  },
   MO005: {
     program: 'ZFS_ST_M031 (class ZCL_FS_ST_FWD_SETTLE)',
     source: 'forward deals of ZFS_ST_FWD_CDS (product type 40A, transaction types 400, 500 and 700, statuses 03, 05, 06, 07, 09 and 10) with the available balance after utilisation (ZFS_TRMT007), cancellation (ZFS_TRMT008) and rollover (ZFS_TRMT010)',
