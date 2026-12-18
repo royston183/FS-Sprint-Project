@@ -21,11 +21,11 @@ its own office. The three role users log in with password `demo`.
 | MO004 | MO Monitor | Mid Office | `/mid-office/mo-monitor` | Mid Office | live read |
 | MO005 | Forward Settlement | Mid Office | `/mid-office/forward-settlement` | Mid Office | blocked (no SAP read service) |
 | MO006 | Forward Settlement Confirmation | Mid Office | `/mid-office/forward-settlement-confirmation` | Mid Office | blocked (no SAP read service) |
-| BO001 | Bank Settlement | Back Office | `/back-office/bank-settlement` | Back Office | placeholder |
-| BO002 | Deal Creation | Back Office | `/back-office/deal-creation` | Back Office | placeholder |
-| BO003 | Forward Error Correction | Back Office | `/back-office/forward-error-correction` | Back Office | placeholder |
-| BO004 | Termination | Back Office | `/back-office/termination` | Back Office | placeholder |
-| BO005 | MTM | Back Office | `/back-office/mtm` | Back Office | placeholder |
+| BO001 | Bank Settlement | Back Office | `/back-office/bank-settlement` | Back Office | live read (forward worklist), write off; M018 differs, see section |
+| BO002 | Deal Creation | Back Office | `/back-office/deal-creation` | Back Office | live read, Create deal built and disabled |
+| BO003 | Forward Error Correction | Back Office | `/back-office/forward-error-correction` | Back Office | live read of status 11 (M011), write off |
+| BO004 | Termination | Back Office | `/back-office/termination` | Back Office | live read of status 07 to 14 (M015), write off |
+| BO005 | MTM | Back Office | `/back-office/mtm` | Back Office | names the missing SAP source (no read service) |
 | BO006 | Payment Monitor | Back Office | `/back-office/payment-monitor` | Back Office | placeholder |
 | RP001 | Open Forwards | Reporting | `/reporting/open-forwards` | all | live read |
 | RP002 | Open Hedge Requests | Reporting | `/reporting/open-hedge-requests` | all | live read |
@@ -365,6 +365,76 @@ All four worklists (MO001 to MO004): the hedge display is a pop-up (`?open=<hedg
 
 - The program lists forward deals of ZFS_ST_FWD_CDS (40A; 400, 500, 700; statuses 03, 05, 06, 07, 09, 10, 17) with linked utilisation, cancellation and rollover deals and the approval status of ZFS_NY_TRMT006; Approve / Approve linked settle with BAPI_FTR_SETTLE (→ 06), Reject / Reject linked delete the lifecycle rows (→ 07), Execute operation creates with BAPI_FTR_FXT_CREATE. HTML page with SAPEVENT handlers.
 - No OData read works: ZFS_ST_SETTLE_SRV ends in HTTP 500 SYNTAX_ERROR. Open point: the program reads ZFS_TRMT007/008/010 but writes ZFS_VISTA_T008/9/10. The screen names what is missing and shows no rows.
+
+# Back Office (BO001 to BO006), live SAP read and write (started 2026-12-18)
+
+One screen per turn. Every write stays disabled until the Status is "UI approved" and the person approves the SAP call (standing instruction); no write test has been run. SAP changes are limited to existing services (answer of 2026-12-18); no SAP object was changed for BO002.
+
+## BO002 Deal Creation = ZFS_ST_M004 (route `/back-office/deal-creation`)
+
+- Source: SAP program ZFS_ST_M004 (SAP system DS4, no local file). Service: OData V2 `ZFS_ST_SRV` set `ZFS_ST_360TSet` (service key `fx-mid-office`), all hedges, selected in the browser; banks from `ZFS_ST_NEW_SRV` set `ZFS_BANKSet` (key `fx-banks`: Zbp, ZbpName, ZbpText). App files: `fx/screens/back-office/deal-creation/index.tsx`, `CreateDealBar.tsx`, `fx/hedge/back-office-rules.ts`, `fx/sap/back-office-sap.ts`.
+- Selection (`MO_SCOPE.BO002`): ZSTATUS 05 Sent to 360T and 06 Sent for Deal Creation, no deal number, by Value Date then hedge ID.
+- Tabs: All (opens here), Sent to 360T (05), Sent for Deal Creation (06).
+- KPIs: Waiting for a deal, Sent to 360T (05, SAP can create the deal), Sent for Deal Creation (06, the SAP service creates from 05 only), Value date passed (before the local date).
+- Filters: Company Code, Business Unit, Currency (Curr1 or Curr2), Booking Date from/to, Value Date from/to.
+- Columns: Status, Company Code, Business Unit, Booking Date, Value Date, Curr1 / Curr2, Buy / Sell, Trade Value, Spot Rate, Created.
+- Action "Create deal": PUT `ZFS_ST_SRV/ZFS_ST_360TSet('<id>')` with ZhedgeId, ZspotRate, ZswapRate, ZfwdRate, Zbp, no query options. SAP side (`ZCL_ZFS_ST_DPC_EXT~ZFS_ST_360TSET_UPDATE_ENTITY`): needs status 05, no deal number and spot rate above 0; books BAPI_FTR_FXT_CREATE (product type 40A, transaction type 400, bank 400000000 when none is given) and sets status 07. A forward rate of 0 means forward = spot and the swap rate is cleared.
+  - Inputs: Spot Rate (from the hedge, editable), Swap Rate, Forward Rate (decimals with a dot, at most 9 digits before and 6 after), Bank (select from ZFS_BANKSet). A swap rate without a forward rate is refused, because SAP would ignore it.
+  - Selection: one hedge by a radio button per row; a row SAP would refuse has its radio disabled with the reason (`createDealProblem`): has a deal, status 06, not status 05, missing details, equal currencies, not BUY or SELL.
+  - Button rule (`createDealBlocker`, first reason wins): pending, SAP write not approved (`DEAL_CREATE_WRITE_APPROVED`, false), bank list not readable, bank list loading, no hedge selected, the hedge's problem, the typed rates and bank.
+  - Success only when the hedge read back is in status 07 with a deal number; the screen shows SAP's message, removes the hedge from the list and reads it again. Any other answer is an error. The same call made twice at once is sent once.
+- Not done from this screen (M004 does them): valuation class, dealer, notification mail (customizing 01 / E070) and the stored documents. SAP's service books a simplified deal.
+- How records open (reason): the hedge display stays a pop-up (`?open=<id>`, a few fields, a quick look); Create deal is an inline action on the list with its small input bar, no pop-up or page.
+- Finding for the person: the `MarkAsSent` function import used by MO001 is described in the 2026-12-17 worklog but is not in the active DPC_EXT / MPC_EXT source (read 2026-12-18); the screen shows whether `$metadata` declares it.
+
+## BO001 Bank Settlement = ZFS_ST_M018 (route `/back-office/bank-settlement`)
+
+- Person's choice (2026-12-18): "Forward settlement worklist". ZFS_ST_M018 was read in full later the same day (the earlier ADT HTTP 400 cleared). Finding: M018 is spot posting and netting, not forward settlement. It submits RFTBBB00 (TBB1, at most 40 flows, COMMIT WORK AND WAIT, re-read of tracv_accitem) and nets through TB_REF_COMPENSATION_*, for company code 9600, product 40A, transaction 400. It does not select FEC (status 11) forwards, so FEC records do not belong in Bank Settlement. The screen keeps the person's chosen worklist; the discrepancy is recorded in APPLICATION.md for the person's decision, and the status 11 forwards stay in BO003.
+- Source: OData V2 `ZFS_ST_SRV` set `ZFS_ST_360TSet` (key `fx-mid-office`), the same hedge read as BO002 (`HedgeWorklist`, `office="Back Office"`). Files: `fx/screens/back-office/bank-settlement/index.tsx`; rules in `fx/hedge/mid-office-rules.ts` (`MO_SCOPE.BO001`, `MO_TABS.BO001`, `MO_ACTIONS.BO001`, `bankOf`).
+- Selection (`MO_SCOPE.BO001`): hedges with a deal number in status 07, 08, 09, 10, 11, 12, 13 or 16 (not terminated 14, 15, the same definition as Open Forwards), by Value Date then hedge ID.
+- Tabs: All, Awaiting confirmation (07, 08, 09, 13), Confirmed (10), To correct (11, 12), Netting (16).
+- KPIs: Open forwards, Past value date (before the local date), Due in 7 days (`settlementWindow` 'week'), Confirmed.
+- Filters: search, Company Code, Business Unit, Bank (name of the counterparty, else its number), Currency, Value Date from/to.
+- Columns: Status, Company Code, Financial Transaction (TransactionModal link), Business Unit, Bank, Value Date, Curr1 / Curr2, Buy / Sell, Trade Value, Forward Rate.
+- Action: "Settle forward" is listed disabled with its reason; no write exists (ZFS_ST_FWD_PCR_SRV create-only, reading 501; ZFS_ST_SETTLE_SRV reads end in HTTP 500 SYNTAX_ERROR; M018 posting needs a wrapper, designed in `records/back-office-wrappers.md`). Nothing is sent to SAP.
+- How records open (reason): the hedge display stays a pop-up (`?open=<id>`, a few fields, a quick look); the list is the work screen, no create, so no page or wizard.
+
+## BO003 Forward Error Correction = ZFS_ST_M011 (route `/back-office/forward-error-correction`)
+
+- ZFS_ST_M011 was read (2026-12-18). It lists status 11 only (`ZFS_ST_FWD_CDS` joined to BUT000). Correct Deal runs `BAPI_FTR_FXT_CHANGE` (trade date, maturity date, amounts, spot, swap and forward rate; Updated Remark mandatory), sets `zstatus` to 07, runs `BAPI_TRANSACTION_COMMIT` with wait and sends a mail (ZFS_T_031 cat 01, E034); on error it rolls back. The booked values sit in ZFS_ST_FWD_CDS / BUT000, which no published entity set exposes (data gap).
+- Source: the same hedge read as BO001 and BO002 (`HedgeWorklist`, `office="Back Office"`). Files: `fx/screens/back-office/forward-error-correction/index.tsx`; rules in `fx/hedge/mid-office-rules.ts` (`MO_SCOPE.BO003`, `MO_TABS.BO003`, `MO_ACTIONS.BO003`).
+- Selection: hedges with a deal number in status 11 Sent For correction only (status 12 is not selected by M011), by Value Date then hedge ID.
+- Tabs: All, Sent for correction (11). KPIs: Deals to correct, Past value date.
+- Filters: search, Company Code, Business Unit, Bank, Currency, Value Date from/to. Columns: Status, Company Code, Financial Transaction (TransactionModal link), Business Unit, Bank, Value Date, Curr1 / Curr2, Buy / Sell, Trade Value, Forward Rate, Last changed.
+- Action: "Correct deal" listed disabled with its reason (wrapper `CorrectDeal` designed in `records/back-office-wrappers.md`, not created in SAP). Nothing is sent to SAP.
+- How records open (reason): the hedge display stays a pop-up (`?open=<id>`); the list is the work screen, no create, so no page or wizard.
+
+## BO004 Termination = ZFS_ST_M015 (route `/back-office/termination`)
+
+- ZFS_ST_M015 was read (2026-12-18, `load_list`): hedges with a deal number in status 07 to 14, inner join to `zfs_st_fwd_cds`; status 15 is not selected. Actions: send CANC (version 000 in `zfs_st_t004`), compare the bank answer, terminate (13 CANC sent, 14 cancelled).
+- Source: the same hedge read as BO001 to BO003 (`HedgeWorklist`, `office="Back Office"`). Files: `fx/screens/back-office/termination/index.tsx`; rules in `fx/hedge/mid-office-rules.ts` (`MO_SCOPE.BO004`, `MO_TABS.BO004`, `MO_ACTIONS.BO004`).
+- Selection: hedges with a deal number in status 07, 08, 09, 10, 11, 12, 13 or 14, by Company Code, deal number, hedge ID.
+- Tabs: All, Open deals (07 to 12), CANC sent to bank (13), Terminated (14). KPIs: Deals, Open deals, CANC sent to bank, Terminated, Value date passed.
+- Filters: search, Company Code, Business Unit, Bank, Currency, Value Date from/to. Columns: Status, Company Code, Financial Transaction (TransactionModal link), Business Unit, Bank, Value Date, Curr1 / Curr2, Buy / Sell, Trade Value, Forward Rate, Last changed.
+- Action: "Post termination" listed disabled with its reason (wrappers `SendCancel`, `CheckBankCancel`, `TerminateDeal` designed in `records/back-office-wrappers.md`, not created in SAP). Nothing is sent to SAP.
+- Status texts differ per program for 08, 09 and 10 (ZFS_ST_T002 versus M015 and the SETTLE service); the screen shows the ZFS_ST_T002 text and invents none. Meaning to be confirmed by the business owner.
+- How records open (reason): the hedge display stays a pop-up (`?open=<id>`); the list is the work screen, no create, so no page or wizard.
+
+## BO005 MTM = ZFS_ST_M010 (route `/back-office/mtm`)
+
+- ZFS_ST_M010 (TOP include read 2026-12-18; `ZFS_ST_M010_F01` read to line 400, the posting form not read): an HTML viewer report. Defaults: company code 9600, MTM date the month end. Rows (`ty_mtm_row`): deal, bank, currency pair, buy/sell, amount 1 and 2, rate, valuation spot, swap, rate and amounts in local and foreign currency, gain or loss, curve points, FI document and its reversal, status and block reason. Actions: RUN_MTM, REFRESH, TEST, POST (max 50 deals), open deal, document and partner.
+- Source: forward deals product type 40A, transaction type 400 (VTBFHA, VTBFHAPO, TRLV_TRANS_POS), rates TCURR type M and AT15 type MTM, posted documents of BKPF. No published OData service exposes them (find_services MTM, FWD, VALUATION, FXT: none fits), so no list can be read.
+- Screen: `MissingSource` (also used by MO005 and MO006) with `MO_MISSING.BO005`: heading, ID BO005, program tag, error line, panels "What the SAP program lists" and "What SAP must offer first". No sample rows, no action. Files: `fx/screens/back-office/mtm/index.tsx`, `fx/screens/mid-office/shared/MissingSource.tsx`, `fx/hedge/mid-office-rules.ts`.
+- Needed from SAP: a read service over the valued deals (deal and cash flows, spot and swap curve for the MTM date, amounts, gain or loss, posted and reversal documents); later a write service for Test and Post, after the screens and the SAP write are approved. The valuation stays in SAP (`fetch_report_data`); a test run simulates and keeps separate from Post, which books FI documents. Wrapper `MtmRun` is designed in `records/back-office-wrappers.md`; the posting form and the `_9000` includes were not fully read.
+- How records open (reason): no records; a report that names the missing source.
+
+## BO006 Payment Monitor = FwdSettleSet of ZFS_ST_SRV (route `/back-office/payment-monitor`)
+
+- No SAP program has this name; the person chose "Settlement and payment status". SAP has no payment documents, so the screen shows the settlement status of each forward deal and states that the payment status is missing.
+- Source: `FwdSettleSet` of the V2 service ZFS_ST_SRV (key `fx-mid-office`), read only, 130 rows in SAP (2026-12-18). Fields used: Bukrs, Rfha (deal), TradeDate, ValueDate, Bank, BankName, Currency1, Currency2, BuySell1, Amount1, UtilizationAmount, CancellationAmount, RolloverAmount, ProcessedAmount, AvailableAmount, LeadCurrency (USD in every row), UiStatus (OPEN 89, PARTIAL 7, CONSUMED 34). `FwdSettleLinkSet` has 0 rows and is not used. CanSettle and CanRollover (X in 96 rows) are not shown: no action is built.
+- Screen: heading, ID BO006, KPIs (Deals, Open, Partly processed, Fully processed, Value date passed: value date before today with a balance open; counts only, no amounts added across currencies), tabs by status, filters (search, Company Code, Bank, Currency pair, Value Date range), table (Status, Company Code, Financial Transaction as TransactionModal link, Bank, Value Date, Curr1 / Curr2, Buy / Sell, Deal amount, Processed with used, cancelled and rolled over, Still open). Ordered by value date, then deal. Files: `fx/hedge/payment-monitor-rules.ts`, `fx/sap/back-office-sap.ts` (`readSettlements`), `fx/screens/back-office/payment-monitor/index.tsx`.
+- Needed from SAP for the payment status: a read service over the payments raised for the settled deals (document, amount, value date, status).
+- How records open (reason): no record view; the deal number opens the template's TransactionModal. The list is the work screen.
 
 ## Roles
 

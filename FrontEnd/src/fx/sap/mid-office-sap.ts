@@ -111,7 +111,7 @@ export async function readMarkAsSentSupport(): Promise<MarkAsSentSupport> {
 }
 
 /** The message SAP returns in its sap-message header (the success message of the handler), or ''. */
-function sapMessage(headers: Headers | undefined): string {
+export function sapMessage(headers: Headers | undefined): string {
   const raw = headers?.get('sap-message');
   if (!raw) return '';
   try {
@@ -134,7 +134,7 @@ export async function markAsSent(hedgeId: string): Promise<{ hedge: MoHedge; mes
   const { service, conn } = midOffice();
   const r = await sapRequest(sapSettings(), conn, service, {
     method: 'POST',
-    path: `${MARK_AS_SENT_OPERATION}?${MARK_AS_SENT_PARAMETER}=${encodeURIComponent(odataString(id))}`
+    path: `${MARK_AS_SENT_OPERATION}?${MARK_AS_SENT_PARAMETER}=${encodeURIComponent(odataString(id)).replace(/'/g, '%27')}`
   });
   if (r.status >= 400) throw new Error(`SAP did not mark hedge ${id} as sent. ${sapErrorMessage(r.status, r.text)}`);
   let row: unknown;

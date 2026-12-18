@@ -124,11 +124,14 @@ describe('SAP actions and missing sources', () => {
     for (const a of [...MO_ACTIONS.MO002, ...MO_ACTIONS.MO003]) expect(a.reason).toContain('Missing:');
     expect(MO_MISSING.MO005.needed.length).toBeGreaterThan(0);
     expect(MO_MISSING.MO006.needed.length).toBeGreaterThan(0);
+    expect(MO_MISSING.BO005.program).toBe('ZFS_ST_M010');
+    expect(MO_MISSING.BO005.needed.length).toBeGreaterThan(0);
   });
 });
 
 describe('reading the hedges from SAP', () => {
-  beforeEach(() => sap.request.mockReset());
+  // Braces: a returned mock would be run by the test runner as the clean-up of the test, and throw its rejection.
+  beforeEach(() => { sap.request.mockReset(); });
 
   it('reads every row of ZFS_ST_360TSet as JSON and drops rows without a hedge ID', async () => {
     sap.request.mockResolvedValue({ status: 200, text: JSON.stringify({ d: { results: [{ ZhedgeId: '0000000300', Zstatus: '02' }, { ZhedgeId: '' }] } }) });
@@ -192,7 +195,7 @@ describe('Send to 360T (Test): who may be sent and when the button is enabled', 
 });
 
 describe('Send to 360T (Test): the SAP request', () => {
-  beforeEach(() => sap.request.mockReset());
+  beforeEach(() => { sap.request.mockReset(); });
   const fi = (inner: string) => `<EntityContainer Name="ZFS_ST_SRV_Entities">${inner}<FunctionImport Name="Other" m:HttpMethod="GET"><Parameter Name="HedgeId" Type="Edm.String" Mode="In"/></FunctionImport></EntityContainer>`;
 
   it('reads MarkAsSent and its HedgeId parameter from $metadata', () => {

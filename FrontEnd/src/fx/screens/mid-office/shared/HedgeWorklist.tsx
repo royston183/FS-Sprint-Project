@@ -8,14 +8,14 @@ import { usePathname, useRouter, useSearchParams } from '@/lib/client/nav';
 import { formatAmount, formatDate } from '@/lib/fields/parse';
 import { localToday } from '@/fx/hedge/dates';
 import {
-  checkFilter, distinct, hedgesFor, inTab, matchesFilter, MO_ACTIONS, MO_SCOPE, MO_TABS, moTone,
+  bankOf, checkFilter, distinct, hedgesFor, inTab, matchesFilter, MO_ACTIONS, MO_SCOPE, MO_TABS, moTone,
   type MoFilter, type MoHedge, type MoScreen
 } from '@/fx/hedge/mid-office-rules';
 import { HedgeDisplay } from './HedgeDisplay';
 import { useMidOfficeHedges } from './use-mid-office-data';
 
-export type MoColumn = 'status' | 'bukrs' | 'rfha' | 'bu' | 'partner' | 'booking' | 'value' | 'pair' | 'buySell' | 'amount' | 'spot' | 'fwd' | 'created' | 'changed';
-export type MoFilterKey = 'bukrs' | 'bu' | 'currency' | 'booking' | 'value';
+export type MoColumn = 'status' | 'bukrs' | 'rfha' | 'bu' | 'partner' | 'bank' | 'booking' | 'value' | 'pair' | 'buySell' | 'amount' | 'spot' | 'fwd' | 'created' | 'changed';
+export type MoFilterKey = 'bukrs' | 'bu' | 'bank' | 'currency' | 'booking' | 'value';
 export interface MoKpi { label: string; note: string; count: (rows: MoHedge[], today: string) => number }
 /** One-hedge selection for a screen action: a radio per row and the screen's own action bar above the list. */
 export interface MoSelection {
@@ -33,6 +33,7 @@ const COLUMNS: Record<MoColumn, { head: string; num?: boolean; cell: (h: MoHedge
   rfha: { head: 'Financial Transaction', cell: deal },
   bu: { head: 'Business Unit', cell: h => h.bu },
   partner: { head: 'Counterparty', cell: h => h.partnerName || h.partner || '–' },
+  bank: { head: 'Bank', cell: h => bankOf(h) || '–' },
   booking: { head: 'Booking Date', cell: h => formatDate(h.bookingDate) },
   value: { head: 'Value Date', cell: h => formatDate(h.valueDate) },
   pair: { head: 'Curr1 / Curr2', cell: h => `${h.currency1} / ${h.currency2}` },
@@ -49,8 +50,8 @@ const COLUMNS: Record<MoColumn, { head: string; num?: boolean; cell: (h: MoHedge
  * status tabs, filters, a display pop-up (?open=<hedge id>) and the SAP actions shown as not available, with the reason.
  * A screen with its own action passes `selection` (MO001's Send to 360T (Test)) and `sourceNote`.
  */
-export function HedgeWorklist({ screen, title, intro, scopeNote, kpis, columns, filters, selection, sourceNote, writes = false }: {
-  screen: MoScreen; title: string; intro: string; scopeNote: string; kpis: MoKpi[]; columns: MoColumn[]; filters: MoFilterKey[];
+export function HedgeWorklist({ screen, office = 'Mid Office', title, intro, scopeNote, kpis, columns, filters, selection, sourceNote, writes = false }: {
+  screen: MoScreen; office?: 'Mid Office' | 'Back Office'; title: string; intro: string; scopeNote: string; kpis: MoKpi[]; columns: MoColumn[]; filters: MoFilterKey[];
   selection?: MoSelection; sourceNote?: string; writes?: boolean;
 }) {
   const router = useRouter();
@@ -91,6 +92,7 @@ export function HedgeWorklist({ screen, title, intro, scopeNote, kpis, columns, 
         <label className="field fx-search"><span>Search</span><input type="search" placeholder="Hedge ID, deal, business unit, counterparty, currency" value={filter.search ?? ''} onChange={set('search')} /></label>
         {filters.includes('bukrs') && <label className="field"><span>Company Code</span><select value={filter.bukrs ?? ''} onChange={set('bukrs')}>{options(distinct(list, h => [h.bukrs]))}</select></label>}
         {filters.includes('bu') && <label className="field"><span>Business Unit</span><select value={filter.bu ?? ''} onChange={set('bu')}>{options(distinct(list, h => [h.bu]))}</select></label>}
+        {filters.includes('bank') && <label className="field"><span>Bank</span><select value={filter.bank ?? ''} onChange={set('bank')}>{options(distinct(list, h => [bankOf(h)]))}</select></label>}
         {filters.includes('currency') && <label className="field"><span>Currency</span><select value={filter.currency ?? ''} onChange={set('currency')}>{options(distinct(list, h => [h.currency1, h.currency2]))}</select></label>}
         {filters.includes('booking') && <>
           <label className="field"><span>Booking Date from</span><input type="date" value={filter.bookingFrom ?? ''} onChange={set('bookingFrom')} /></label>
@@ -154,7 +156,7 @@ export function HedgeWorklist({ screen, title, intro, scopeNote, kpis, columns, 
     <TransactionProvider>
       <div className="fx-heading">
         <div>
-          <span className="eyebrow">Mid Office</span>
+          <span className="eyebrow">{office}</span>
           <div className="fx-title-row"><h1>{title}</h1><span className="fx-id">{screen}</span><span className="fx-role-tag">SAP program {MO_SCOPE[screen].program}</span></div>
           <p>{intro}</p>
         </div>

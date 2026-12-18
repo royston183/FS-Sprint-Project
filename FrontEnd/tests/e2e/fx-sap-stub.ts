@@ -145,6 +145,37 @@ export const MO_HEDGE_ROWS = [
   moHedge('0000000107', '01', {})
 ];
 
+/** The rows the Back Office screens read from ZFS_ST_SRV: two hedges in status 05 and one in 06 wait for their deal (BO002); 0000000204 and 0000000205 do not. */
+export const BO_HEDGE_ROWS = [
+  moHedge('0000000201', '05', { ZvalueDate: day('2027-01-20'), ZspotRate: '84.1000' }),
+  moHedge('0000000202', '05', { Zbukrs: '9600', Zbu: 'BO-TEST-B', Zcurrency1: 'EUR', Zcurrency2: 'USD', ZbuySell: 'SELL', ZvalueDate: day('2026-11-30'), Zamount: '750000.00', ZspotRate: '1.0800' }),
+  moHedge('0000000203', '06', { ZvalueDate: day('2027-03-05') }),
+  moHedge('0000000204', '07', { Zrfha: '100000201', ZfwdRate: '84.55', ZbpName: 'Test Bank One' }),
+  moHedge('0000000205', '02', {}),
+  // The open forwards of BO001 Bank Settlement are 0000000204 and 0000000206 (a confirmed deal past its value date); 0000000207 is terminated.
+  moHedge('0000000206', '10', { Zrfha: '100000202', ZfwdRate: '84.70', ZbpName: 'Test Bank Two', ZvalueDate: day('2026-11-30') }),
+  moHedge('0000000207', '14', { Zrfha: '100000203', ZfwdRate: '84.80', ZbpName: 'Test Bank Two' }),
+  // BO003 Forward Error Correction lists only 0000000208 (status 11, as ZFS_ST_M011); 0000000209 (12) is not listed. BO001 lists both, with their banks.
+  moHedge('0000000208', '11', { Zrfha: '100000204', ZfwdRate: '84.65', ZbpName: 'Test Bank Three', ZvalueDate: day('2027-01-10') }),
+  moHedge('0000000209', '12', { Zrfha: '100000205', ZfwdRate: '84.75', ZbpName: 'Test Bank Four', ZvalueDate: day('2026-11-20') }),
+  // BO004 Termination lists the deals in status 07 to 14 (as ZFS_ST_M015): 204, 206, 207, 208, 209. 0000000210 (15) is listed by none of the Back Office screens.
+  moHedge('0000000210', '15', { Zrfha: '100000206', ZfwdRate: '84.90', ZbpName: 'Test Bank One', ZvalueDate: day('2026-11-25') })
+];
+
+function settle(rfha: string, uiStatus: string, fields: Record<string, unknown>) {
+  return {
+    Bukrs: '9990', Rfha: rfha, ProductType: '40A', TradeDate: day('2026-11-09'), Bank: '400000000', BankName: 'Test Bank One', BuySell1: 'Buy', Currency1: 'USD', Currency2: 'SGD',
+    UtilizationAmount: '0', CancellationAmount: '0', RolloverAmount: '0', ProcessedAmount: '0', LeadCurrency: 'USD', UiStatus: uiStatus, ...fields
+  };
+}
+
+/** FwdSettleSet rows for BO006 Payment Monitor: 40000011 is open and past its value date, 40000012 partly processed, 40000013 fully processed. */
+export const SETTLE_ROWS = [
+  settle('40000011', 'OPEN', { ValueDate: day('2026-11-30'), Amount1: '1000000', AvailableAmount: '1000000' }),
+  settle('40000012', 'PARTIAL', { Bukrs: '9600', Bank: '400000003', BankName: 'Test Bank Two', ValueDate: day('2027-02-10'), Currency2: 'INR', Amount1: '2000000', UtilizationAmount: '500000', ProcessedAmount: '500000', AvailableAmount: '1500000' }),
+  settle('40000013', 'CONSUMED', { ValueDate: day('2026-11-20'), Amount1: '300000', UtilizationAmount: '300000', ProcessedAmount: '300000', AvailableAmount: '0' })
+];
+
 /** The part of the $metadata of ZFS_ST_SRV that MO001 checks: MarkAsSent with its HedgeId parameter, as SAP declares it. */
 export const MID_OFFICE_METADATA = `<?xml version="1.0" encoding="utf-8"?>
 <edmx:Edmx Version="1.0" xmlns:edmx="http://schemas.microsoft.com/ado/2007/06/edmx" xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata"><edmx:DataServices m:DataServiceVersion="2.0">
@@ -155,8 +186,9 @@ export const MID_OFFICE_METADATA = `<?xml version="1.0" encoding="utf-8"?>
 
 /**
  * Answers ZFS_ST_SRV on the relay origin, and its $metadata: MO_HEDGE_ROWS for the Mid Office screens, FORWARD_ROWS for
- * the Reporting screens (both read the same service; the rows follow the page that asks). Reads only: a POST (such as
- * MarkAsSent) is refused, so no test can change a hedge's status or confirm a deal.
+ * the Reporting screens, BO_HEDGE_ROWS for the Back Office screens (all read the same service; the rows follow the page
+ * that asks). Reads only: a POST (such as MarkAsSent) or a PUT (Create deal) is refused, so no test can change a hedge's
+ * status or create a deal.
  */
 export async function stubMidOfficeService(page: Page): Promise<void> {
   await page.route(`${RELAY_ORIGIN}/sap/opu/odata/sap/ZFS_ST_SRV/**`, async route => {
@@ -164,7 +196,9 @@ export async function stubMidOfficeService(page: Page): Promise<void> {
     if (call.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (call.method() !== 'GET') return route.fulfill({ status: 405, headers: cors, body: 'The test stand-in of ZFS_ST_SRV only reads.' });
     if (new URL(call.url()).pathname.endsWith('/$metadata')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/xml' }, body: MID_OFFICE_METADATA });
-    const results = new URL(page.url()).pathname.startsWith('/reporting') ? FORWARD_ROWS : MO_HEDGE_ROWS;
+    if (new URL(call.url()).pathname.includes('FwdSettleSet')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ d: { results: SETTLE_ROWS } }) });
+    const path = new URL(page.url()).pathname;
+    const results = path.startsWith('/reporting') ? FORWARD_ROWS : path.startsWith('/back-office') ? BO_HEDGE_ROWS : MO_HEDGE_ROWS;
     return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ d: { results } }) });
   });
 }
